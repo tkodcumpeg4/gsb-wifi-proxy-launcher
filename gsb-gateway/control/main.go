@@ -18,14 +18,42 @@ import (
 )
 
 func main() {
+	// `gsb-gateway cli …` (Linux): the terminal settings screen and one-shot
+	// commands, see cli_linux.go.
+	if len(os.Args) > 1 && runSubcommand(os.Args[1], os.Args[2:]) {
+		return
+	}
 	noBrowser := flag.Bool("no-browser", false, "başlangıçta paneli açma")
 	noTray := flag.Bool("no-tray", false, "tray simgesi olmadan çalıştır (konsol/servis modu)")
 	dir := flag.String("data-dir", "", "ayar/veri klasörü (varsayılan: Windows %APPDATA%\\GSB Gateway, Linux ~/.config/gsb-gateway)")
 	withTun := flag.Bool("tun", false, "başlangıçta sanal adaptörü (TUN) aç")
 	flag.Parse()
+	if headlessDefault() {
+		// No desktop session: there is neither a tray nor a browser to open.
+		*noTray, *noBrowser = true, true
+		fmt.Println("[*] Grafik oturum yok; ayarlar için başka bir terminalde: gsb-gateway cli")
+	}
 
+	startGateway(*dir, *withTun, true)
+	if !*noBrowser {
+		go func() { time.Sleep(800 * time.Millisecond); openPanel() }()
+	}
+
+	if *noTray {
+		select {} // headless/console mode: run until signalled
+	}
+	runTray() // blocks on the main goroutine until the user quits
+	shutdown(0)
+}
+
+// startGateway loads the settings from dir (or the default data dir) and
+// starts the bridge, the panel/API server and the background loops. It
+// returns once they are running. restoreTun reopens TUN when it was on at the
+// last exit; the terminal UI passes false and asks first, because the
+// password prompt must not land inside its screen.
+func startGateway(dir string, withTun, restoreTun bool) {
 	resourceDir = exeDir()
-	baseDir = *dir
+	baseDir = dir
 	if baseDir == "" {
 		baseDir = defaultDataDir()
 	}
@@ -53,7 +81,7 @@ func main() {
 		shutdown(0)
 	}()
 
-	if *withTun || getConfig().TunEnabled {
+	if withTun || (restoreTun && getConfig().TunEnabled) {
 		go func() {
 			time.Sleep(time.Second)
 			if err := startTUN(); err != nil {
@@ -72,15 +100,6 @@ func main() {
 			shutdown(1)
 		}
 	}()
-	if !*noBrowser {
-		go func() { time.Sleep(800 * time.Millisecond); openPanel() }()
-	}
-
-	if *noTray {
-		select {} // headless/console mode: run until signalled
-	}
-	runTray() // blocks on the main goroutine until the user quits
-	shutdown(0)
 }
 
 func listenRetry(addr string, wait time.Duration) net.Listener {

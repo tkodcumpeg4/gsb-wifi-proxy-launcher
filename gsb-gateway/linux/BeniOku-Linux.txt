@@ -40,6 +40,27 @@ KULLANIM:
 4. Cikmak icin tepsi menusunden "Cikis". Panel penceresini kapatmak
    programi kapatmaz.
 Terminal/sunucu modu: ./gsb-gateway --no-tray --no-browser
+(Grafik oturum yoksa -SSH, sunucu, konsol- bu mod kendiliginden secilir.)
+
+TERMINAL AYAR EKRANI (CLI / TUI):
+------------------------------------------------------------------------
+Masaustu olmadan butun ayarlar terminalden yapilir:
+  gsb-gateway cli
+Calisan bir gsb-gateway varsa ona baglanir; yoksa ayni terminalde baslatir
+ve cikinca durdurur. Sekmeler: F1 Durum, F2 Proxy Girisi, F3 Proxy
+Listesi, F4 Ag Ayarlari, F5 UDP Rolesi, F6 Aktar (telefona QR).
+Kisayollar: t sanal adaptor, s sistem proxy, h hiz testi, 8 8.8.8.8 testi,
+listede Enter sec / a ekle / r tara / "/" ara, q cikis.
+Sanal adaptoru acarken parola (pkexec) ayni terminalde sorulur.
+
+Tek seferlik komutlar (calisan gsb-gateway'e):
+  gsb-gateway cli status            durum
+  gsb-gateway cli tun on|off        sanal adaptor
+  gsb-gateway cli sysproxy on|off   sistem proxy
+  gsb-gateway cli proxy IP:PORT     proxy sec
+  gsb-gateway cli login KULLANICI   giris bilgileri (parola sorulur)
+  gsb-gateway cli export            telefona aktarim QR'i + PIN
+  gsb-gateway cli import KOD PIN    baska cihazin aktarim kodunu al
 
 SANAL ADAPTOR (TUN MODU):
 ------------------------------------------------------------------------

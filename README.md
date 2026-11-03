@@ -119,6 +119,14 @@ Differences from Windows:
 - The panel opens as a Chromium/Chrome/Edge/Brave app window, else in the default
   browser. On GNOME the tray icon needs the AppIndicator extension.
 
+Without a desktop (SSH, a server, a console login) use the terminal settings screen:
+`gsb-gateway cli` opens tabs for status, login, the proxy list, network options, the
+UDP relay and the phone transfer QR, with keys for TUN (`t`) and the system proxy
+(`s`). It attaches to a running gateway or starts one in that terminal. One-shot
+commands for scripts: `gsb-gateway cli status | tun on|off | sysproxy on|off |
+proxy HOST:PORT | login USER | export | import CODE PIN`. With no X11/Wayland session,
+plain `gsb-gateway` starts headless.
+
 Build on Linux with Go 1.26+, Rust, the musl target and `musl-tools` (static core):
 
 ```bash
@@ -251,6 +259,10 @@ tar xzf GSB_Gateway-linux-amd64.tar.gz && cd GSB_Gateway && ./install.sh
 - **Sistem Proxy**; GNOME, KDE ve `~/.config/environment.d/` (HTTP_PROXY) ayarlarını yapar.
 - Şifreler `~/.config/gsb-gateway/secret.key` ile AES-GCM şifrelenir (DPAPI kadar
   güçlü değildir). **Trafiği TUN'a Zorla** ve WireSock yalnızca Windows içindir.
+- Masaüstü yoksa (SSH, sunucu) `gsb-gateway cli` terminalde ayar ekranını açar: durum,
+  giriş, proxy listesi, ağ ayarları, UDP rölesi ve telefona aktarım QR'ı; `t` sanal
+  adaptör, `s` sistem proxy. Betikler için: `gsb-gateway cli status`, `tun on|off`,
+  `export` vb.
 - Derleme: `bash gsb-gateway/build-linux.sh` (Go, Rust, musl hedefi ve `musl-tools`).
 
 ### Android (beta)

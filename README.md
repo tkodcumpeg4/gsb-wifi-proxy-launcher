@@ -122,7 +122,9 @@ Differences from Windows:
 Without a desktop (SSH, a server, a console login) use the terminal settings screen:
 `gsb-gateway cli` opens tabs for status, login, the proxy list, network options, the
 UDP relay and the phone transfer QR, with keys for TUN (`t`) and the system proxy
-(`s`). It attaches to a running gateway or starts one in that terminal. One-shot
+(`s`); the password for TUN is asked on the terminal (sudo). It attaches to a running
+gateway or starts one in that terminal. Under `sudo` the system proxy still goes to
+the invoking user's session. One-shot
 commands for scripts: `gsb-gateway cli status | tun on|off | sysproxy on|off |
 proxy HOST:PORT | login USER | export | import CODE PIN`. With no X11/Wayland session,
 plain `gsb-gateway` starts headless.

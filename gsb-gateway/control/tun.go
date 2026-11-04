@@ -159,7 +159,7 @@ func startTUN() error {
 		tunCtl.Unlock()
 		close(done)
 		select {
-		case ready <- errors.New("gsb-core başlatılamadı"):
+		case ready <- coreStartError():
 		default:
 		}
 	}()
@@ -187,6 +187,17 @@ func startTUN() error {
 		stopTUN()
 		return fail(fmt.Errorf("gsb-core %d sn içinde hazır olmadı", int(coreReadyTimeout.Seconds())))
 	}
+}
+
+// coreStartError carries the last line of the core's stderr (gsb-core.log),
+// where pkexec and sudo say why they refused.
+func coreStartError() error {
+	raw, _ := os.ReadFile(dataPath("gsb-core.log"))
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {
+		return errors.New("gsb-core başlatılamadı: " + last)
+	}
+	return errors.New("gsb-core başlatılamadı")
 }
 
 func readCoreEvents(r io.Reader, ready chan<- error) {

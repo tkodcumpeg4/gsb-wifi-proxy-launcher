@@ -515,11 +515,13 @@ func (u *tui) toggleTun() {
 	u.mu.Unlock()
 	body := map[string]any{"enable": !running}
 	if !running && u.embedded && os.Geteuid() != 0 {
-		// pkexec asks for the password on this terminal: hand it over.
+		// The password is asked on this terminal: hand it over.
 		var r okReply
 		var err error
 		u.app.Suspend(func() {
-			fmt.Fprintln(u.tty, "\nSanal adaptör açılıyor; yönetici (pkexec) parolası istenebilir…")
+			fmt.Fprintln(u.tty, "\nSanal adaptör açılıyor; yönetici parolası istenebilir…")
+			corePromptOnTerminal.Store(true)
+			defer corePromptOnTerminal.Store(false)
 			err = u.c.post("/api/tun/toggle", body, &r)
 		})
 		switch {

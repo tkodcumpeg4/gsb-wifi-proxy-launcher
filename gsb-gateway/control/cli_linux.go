@@ -194,14 +194,17 @@ func runCLICommand(c *cliClient, args []string) error {
 		if err != nil {
 			return err
 		}
-		if on && os.Geteuid() != 0 {
-			fmt.Println("Sanal adaptör açılıyor; yönetici (pkexec) parolası istenebilir…")
+		if on {
+			fmt.Println("Sanal adaptör açılıyor…")
 		}
 		var r okReply
 		if err := c.post("/api/tun/toggle", map[string]any{"enable": on}, &r); err != nil {
 			return err
 		}
 		if err := r.err("TUN değiştirilemedi"); err != nil {
+			if os.Geteuid() != 0 {
+				return fmt.Errorf("%w\nParola arka plandaki gsb-gateway'den sorulamıyorsa `sudo gsb-gateway cli` ile açın", err)
+			}
 			return err
 		}
 		fmt.Println(map[bool]string{true: "Sanal adaptör açık.", false: "Sanal adaptör kapalı."}[on])

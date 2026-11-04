@@ -3,10 +3,14 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 )
 
 // Linux has no single system proxy switch. setSystemProxy covers what desktop
@@ -18,19 +22,96 @@ const noProxyEnv = "localhost,127.0.0.1,10.*,192.168.*"
 
 var proxyEnvVars = []string{"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"}
 
+// sudoUser is the person behind `sudo gsb-gateway …`. The system proxy is a
+// setting of their desktop session, not of root's, which nobody is logged in
+// as. It is nil when not running under sudo.
+type desktopUser struct {
+	uid, gid uint32
+	home     string
+}
+
+func sudoUser() *desktopUser {
+	name := os.Getenv("SUDO_USER")
+	if os.Geteuid() != 0 || name == "" || name == "root" {
+		return nil
+	}
+	uid, err1 := strconv.ParseUint(os.Getenv("SUDO_UID"), 10, 32)
+	gid, err2 := strconv.ParseUint(os.Getenv("SUDO_GID"), 10, 32)
+	if err1 != nil || err2 != nil {
+		return nil
+	}
+	home := "/home/" + name
+	if u, err := user.Lookup(name); err == nil && u.HomeDir != "" {
+		home = u.HomeDir
+	}
+	return &desktopUser{uint32(uid), uint32(gid), home}
+}
+
+// sessionBus returns the D-Bus address of the session the settings belong to,
+// or "" if there is none (SSH, a server): gsettings then has nothing to talk
+// to and would only pretend to succeed.
+func sessionBus() string {
+	u := sudoUser()
+	if u == nil {
+		if a := os.Getenv("DBUS_SESSION_BUS_ADDRESS"); a != "" {
+			return a
+		}
+	}
+	uid := uint32(os.Getuid())
+	if u != nil {
+		uid = u.uid
+	}
+	sock := fmt.Sprintf("/run/user/%d/bus", uid)
+	if _, err := os.Stat(sock); err != nil {
+		return ""
+	}
+	return "unix:path=" + sock
+}
+
+// userCommand runs a settings tool as the desktop user, in their session.
+func userCommand(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	env := os.Environ()
+	if bus := sessionBus(); bus != "" {
+		env = append(env, "DBUS_SESSION_BUS_ADDRESS="+bus)
+	}
+	if u := sudoUser(); u != nil {
+		c.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: u.uid, Gid: u.gid}}
+		env = append(env,
+			"HOME="+u.home,
+			"XDG_CONFIG_HOME="+filepath.Join(u.home, ".config"),
+			fmt.Sprintf("XDG_RUNTIME_DIR=/run/user/%d", u.uid))
+	}
+	c.Env = env
+	return c
+}
+
 func proxyEnvFile() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
+	var dir string
+	if u := sudoUser(); u != nil {
+		dir = filepath.Join(u.home, ".config")
+	} else if d, err := os.UserConfigDir(); err == nil {
+		dir = d
+	} else {
 		return ""
 	}
 	return filepath.Join(dir, "environment.d", "90-gsb-gateway-proxy.conf")
+}
+
+// giveToDesktopUser hands files root just created under the user's home to them.
+func giveToDesktopUser(paths ...string) {
+	if u := sudoUser(); u != nil {
+		for _, p := range paths {
+			os.Chown(p, int(u.uid), int(u.gid))
+		}
+	}
 }
 
 func setSystemProxy(enable bool) bool {
 	host, port, _ := strings.Cut(localProxyAddr, ":")
 	ok := false
 
-	if _, err := exec.LookPath("gsettings"); err == nil {
+	if _, err := exec.LookPath("gsettings"); err == nil && sessionBus() != "" {
 		if enable {
 			for _, scheme := range []string{"http", "https"} {
 				gsettings("set", "org.gnome.system.proxy."+scheme, "host", host)
@@ -48,7 +129,7 @@ func setSystemProxy(enable bool) bool {
 			continue
 		}
 		set := func(key, val string) error {
-			return exec.Command(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", key, val).Run()
+			return userCommand(kw, "--file", "kioslaverc", "--group", "Proxy Settings", "--key", key, val).Run()
 		}
 		if enable {
 			set("httpProxy", "http://"+host+" "+port)
@@ -74,6 +155,7 @@ func setSystemProxy(enable bool) bool {
 			}
 			os.MkdirAll(filepath.Dir(f), 0o755)
 			ok = os.WriteFile(f, []byte(b.String()), 0o644) == nil || ok
+			giveToDesktopUser(filepath.Dir(filepath.Dir(f)), filepath.Dir(f), f)
 		} else {
 			os.Remove(f)
 			ok = true
@@ -100,7 +182,7 @@ func setSystemProxy(enable bool) bool {
 }
 
 func gsettings(args ...string) error {
-	return exec.Command("gsettings", args...).Run()
+	return userCommand("gsettings", args...).Run()
 }
 
 type SysProxyStatus struct {
@@ -108,16 +190,18 @@ type SysProxyStatus struct {
 	Server  string `json:"server"`
 }
 
-// getSystemProxyStatus reads GNOME's setting when available, else the flag
-// this app last stored.
+// getSystemProxyStatus reads GNOME's setting when a session is available, else
+// the flag this app last stored.
 func getSystemProxyStatus() SysProxyStatus {
-	if out, err := exec.Command("gsettings", "get", "org.gnome.system.proxy", "mode").Output(); err == nil {
-		if strings.Trim(strings.TrimSpace(string(out)), "'") != "manual" {
-			return SysProxyStatus{}
+	if sessionBus() != "" {
+		if out, err := userCommand("gsettings", "get", "org.gnome.system.proxy", "mode").Output(); err == nil {
+			if strings.Trim(strings.TrimSpace(string(out)), "'") != "manual" {
+				return SysProxyStatus{}
+			}
+			h, _ := userCommand("gsettings", "get", "org.gnome.system.proxy.http", "host").Output()
+			p, _ := userCommand("gsettings", "get", "org.gnome.system.proxy.http", "port").Output()
+			return SysProxyStatus{Enabled: true, Server: strings.Trim(strings.TrimSpace(string(h)), "'") + ":" + strings.TrimSpace(string(p))}
 		}
-		h, _ := exec.Command("gsettings", "get", "org.gnome.system.proxy.http", "host").Output()
-		p, _ := exec.Command("gsettings", "get", "org.gnome.system.proxy.http", "port").Output()
-		return SysProxyStatus{Enabled: true, Server: strings.Trim(strings.TrimSpace(string(h)), "'") + ":" + strings.TrimSpace(string(p))}
 	}
 	if getConfig().SystemProxyEnabled {
 		return SysProxyStatus{Enabled: true, Server: localProxyAddr}

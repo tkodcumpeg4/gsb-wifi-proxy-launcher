@@ -51,7 +51,10 @@ ve cikinca durdurur. Sekmeler: F1 Durum, F2 Proxy Girisi, F3 Proxy
 Listesi, F4 Ag Ayarlari, F5 UDP Rolesi, F6 Aktar (telefona QR).
 Kisayollar: t sanal adaptor, s sistem proxy, h hiz testi, 8 8.8.8.8 testi,
 listede Enter sec / a ekle / r tara / "/" ara, q cikis.
-Sanal adaptoru acarken parola (pkexec) ayni terminalde sorulur.
+Sanal adaptoru acarken parola (sudo) ayni terminalde sorulur.
+"sudo gsb-gateway cli" ile de calisir: parola sormaz, sistem proxy yine
+sudo'yu calistiran kullanicinin oturumuna uygulanir. sudo ile ayarlar
+ayri bir klasorde durur (/root/.config/gsb-gateway).
 
 Tek seferlik komutlar (calisan gsb-gateway'e):
   gsb-gateway cli status            durum
@@ -64,9 +67,11 @@ Tek seferlik komutlar (calisan gsb-gateway'e):
 
 SANAL ADAPTOR (TUN MODU):
 ------------------------------------------------------------------------
-- Yalnizca motor (gsb-core) yonetici yetkisiyle calisir: butona basinca
-  sistemin parola penceresi (pkexec/polkit) acilir. Panel ve tepsi normal
-  kullanici olarak kalir.
+- Yalnizca motor (gsb-core) yonetici yetkisiyle calisir: masaustunde
+  sistemin parola penceresi (pkexec/polkit) acilir, "gsb-gateway cli"
+  ekraninda parola terminalde sudo ile sorulur. Panel ve tepsi normal
+  kullanici olarak kalir. Arka planda calisirken parola sorulamazsa hata
+  mesaji nedenini yazar; o durumda "sudo gsb-gateway cli" ile acin.
 - GSB-TUN adinda bir arayuz olusturulur; tum IPv4 trafigi ona yonlenir.
   systemd-resolved varsa DNS de tunele alinir (resolvectl status GSB-TUN).
 - "Trafigi TUN'a Zorla" Linux'ta gerekmez: rotalar zaten her uygulamayi

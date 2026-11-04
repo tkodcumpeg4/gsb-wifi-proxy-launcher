@@ -96,7 +96,7 @@ fn parse_cidr(s: &str) -> Result<(Ipv4Addr, Ipv4Addr)> {
     Ok((Ipv4Addr::from(u32::from(ip) & mask), Ipv4Addr::from(mask)))
 }
 
-pub use sys::{flush_dns, link_up, set_tunnel_dns};
+pub use sys::{flush_dns, set_tunnel_dns};
 
 #[cfg(windows)]
 mod sys {
@@ -143,11 +143,6 @@ mod sys {
         Ok(())
     }
 
-    /// Wintun adapters come up with the configuration.
-    pub fn link_up(_name: &str) -> Result<()> {
-        Ok(())
-    }
-
     /// Windows takes the adapter's DNS server from the Wintun configuration.
     pub fn set_tunnel_dns(_tun_name: &str, _dns: Ipv4Addr) {}
 
@@ -181,8 +176,8 @@ mod sys {
 
     pub fn add(dest: Ipv4Addr, mask: Ipv4Addr, gw: Ipv4Addr, ifidx: u32) -> Result<()> {
         // `replace` also overwrites a stale copy left by a crashed run.
-        // `onlink`: GSB-TUN has no peer route, so the kernel would reject
-        // its gateway as unreachable.
+        // `onlink`: take the gateway as given, even if it is not in a subnet
+        // the interface knows about (a bypass gateway guessed for GSB's /21).
         let dev = ifname(ifidx)?;
         ip(&["-4", "route", "replace", &prefix(dest, mask), "via", &gw.to_string(), "dev", &dev, "metric", "1", "onlink"])
     }
@@ -222,12 +217,6 @@ mod sys {
             bail!("ip {} → {}", args.join(" "), String::from_utf8_lossy(&out.stderr).trim());
         }
         Ok(())
-    }
-
-    /// The tun crate's `.up()` does not reliably leave the Linux link up, and
-    /// the kernel refuses routes through a down device.
-    pub fn link_up(name: &str) -> Result<()> {
-        ip(&["link", "set", "dev", name, "up"])
     }
 
     /// With systemd-resolved, make the tunnel the only DNS route ("~."), so

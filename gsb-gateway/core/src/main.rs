@@ -147,11 +147,6 @@ async fn run(o: Opts) -> Result<()> {
             p.wintun_file(dll.clone());
         }
     });
-    #[cfg(target_os = "linux")]
-    cfg.platform_config(|p| {
-        // CAP_NET_ADMIN is enough; the crate would otherwise demand euid 0.
-        p.ensure_root_privileges(false);
-    });
     let device = tun::create_as_async(&cfg).context(if cfg!(windows) {
         "Wintun adaptörü oluşturulamadı (yönetici yetkisi ve wintun.dll gerekli)"
     } else {
@@ -162,7 +157,6 @@ async fn run(o: Opts) -> Result<()> {
         device.tun_index().context("adaptör index alınamadı")? as u32
     };
 
-    routes::link_up(TUN_NAME).context("adaptör açılamadı")?;
     let mut table = routes::RouteTable::new(tun_index, TUN_GW, o.wifi_if, o.wifi_gw);
     // Bypass first so the upstream proxy never loops through the tunnel.
     for b in &o.bypass {

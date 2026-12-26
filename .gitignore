@@ -27,3 +27,4 @@ Thumbs.db
 !gsb-gateway/control/embedded/gsb-core.exe
 gsb-gateway/core-mobile/target/
 *.apk
+/dist-macos/

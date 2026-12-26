@@ -90,16 +90,21 @@ func dialOutbound(addr string, timeout time.Duration, forceWifi *bool) (net.Conn
 	if forceWifi != nil {
 		useWifi = *forceWifi
 	}
+	var wifiIf uint32 // set below, before the dial runs Control
 	d := net.Dialer{
 		Timeout: timeout,
 		Control: func(_, _ string, c syscall.RawConn) error {
-			c.Control(func(fd uintptr) { setSockBuffers(fd, 512*1024) })
+			c.Control(func(fd uintptr) {
+				setSockBuffers(fd, 512*1024)
+				bindSockToIf(fd, wifiIf)
+			})
 			return nil
 		},
 	}
 	if useWifi {
 		if w := getWifiInfo(false); w.Connected && w.IP != "" {
 			d.LocalAddr = &net.TCPAddr{IP: net.ParseIP(w.IP)}
+			wifiIf = w.IfIndex
 		}
 	}
 	conn, err := d.Dial("tcp4", addr)

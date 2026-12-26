@@ -1,6 +1,6 @@
 // gsb-gateway is the control plane of GSB Gateway: the web panel on
 // 127.0.0.1:8765, the HTTP/CONNECT bridge on 127.0.0.1:8880 and the OS
-// integration (*_windows.go / *_linux.go). It replaces the Python "Turbo v2" build feature-for-feature
+// integration (*_windows.go / *_linux.go / *_darwin.go). It replaces the Python "Turbo v2" build feature-for-feature
 // (see ../docs/BEHAVIOR.md) and supervises the Rust data plane (../core),
 // which provides the system-wide TUN mode.
 package main
@@ -25,7 +25,7 @@ func main() {
 	}
 	noBrowser := flag.Bool("no-browser", false, "başlangıçta paneli açma")
 	noTray := flag.Bool("no-tray", false, "tray simgesi olmadan çalıştır (konsol/servis modu)")
-	dir := flag.String("data-dir", "", "ayar/veri klasörü (varsayılan: Windows %APPDATA%\\GSB Gateway, Linux ~/.config/gsb-gateway)")
+	dir := flag.String("data-dir", "", "ayar/veri klasörü (varsayılan: Windows %APPDATA%\\GSB Gateway, Linux ~/.config/gsb-gateway, macOS ~/Library/Application Support/gsb-gateway)")
 	withTun := flag.Bool("tun", false, "başlangıçta sanal adaptörü (TUN) aç")
 	flag.Parse()
 	if headlessDefault() {

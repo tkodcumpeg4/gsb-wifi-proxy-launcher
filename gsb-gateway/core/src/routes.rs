@@ -4,6 +4,8 @@
 //!
 //! Windows drives `route.exe`; Linux drives iproute2 (`ip`) and, when
 //! systemd-resolved is running, points the system resolver at the tunnel.
+//! macOS drives `/sbin/route` and points every network service's DNS at the
+//! tunnel with `networksetup`, putting the old servers back in `restore`.
 
 use std::net::Ipv4Addr;
 use std::process::Command;
@@ -42,6 +44,14 @@ impl RouteTable {
 
     pub fn into_tunnel(&mut self, cidr: &str) -> Result<()> {
         let (dest, mask) = parse_cidr(cidr)?;
+        // macOS routes carry no interface, only a gateway: a host route that
+        // sends the Wi-Fi gateway itself into the tunnel (it is often the DNS
+        // server too) would cut the bypass routes off from their next hop.
+        // The resolver is moved by set_tunnel_dns instead.
+        #[cfg(target_os = "macos")]
+        if dest == self.wifi_gw && mask == Ipv4Addr::BROADCAST {
+            return Ok(());
+        }
         self.add(dest, mask, self.tun_gw, self.tun_if)
     }
 
@@ -74,6 +84,8 @@ impl RouteTable {
         if let Some(src) = self.source_rule.take() {
             sys::delete_source_rule(src);
         }
+        #[cfg(target_os = "macos")]
+        sys::restore_dns();
     }
 }
 
@@ -232,6 +244,145 @@ mod sys {
 
     pub fn flush_dns() {
         let _ = Command::new("resolvectl").arg("flush-caches").output();
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod sys {
+    use super::*;
+    use std::sync::Mutex;
+
+    // Absolute paths: `do shell script` and sudo hand root a minimal PATH.
+    const ROUTE: &str = "/sbin/route";
+    const NETWORKSETUP: &str = "/usr/sbin/networksetup";
+
+    /// The DNS servers each network service had before set_tunnel_dns, so a
+    /// later run can put them back if this one is killed before `restore`.
+    const DNS_STATE: &str = "/var/run/gsb-core-dns.state";
+
+    /// (service, servers it had; empty = automatic/DHCP)
+    static SAVED_DNS: Mutex<Vec<(String, Vec<String>)>> = Mutex::new(Vec::new());
+
+    /// `-host a.b.c.d` for a /32, `-net a.b.c.d/len` otherwise.
+    fn target(dest: Ipv4Addr, mask: Ipv4Addr) -> [String; 2] {
+        match u32::from(mask).count_ones() {
+            32 => ["-host".into(), dest.to_string()],
+            len => ["-net".into(), format!("{dest}/{len}")],
+        }
+    }
+
+    /// macOS routes are bound to their gateway: the tunnel's peer address
+    /// leads into the utun device, the Wi-Fi gateway out of the uplink, so
+    /// the interface index is not needed.
+    pub fn add(dest: Ipv4Addr, mask: Ipv4Addr, gw: Ipv4Addr, _ifidx: u32) -> Result<()> {
+        let [kind, to] = target(dest, mask);
+        // A stale copy (e.g. from a crashed run) would make `route add` fail.
+        let _ = route(&["-n", "delete", &kind, &to]);
+        route(&["-n", "add", &kind, &to, &gw.to_string()])
+    }
+
+    pub fn delete(dest: Ipv4Addr, mask: Ipv4Addr, gw: Ipv4Addr, _ifidx: u32) {
+        let [kind, to] = target(dest, mask);
+        let _ = route(&["-n", "delete", &kind, &to, &gw.to_string()]);
+    }
+
+    fn route(args: &[&str]) -> Result<()> {
+        let out = Command::new(ROUTE).args(args).output().map_err(|e| anyhow!("route çalıştırılamadı: {e}"))?;
+        // route(8) reports some failures only on stderr, with exit code 0.
+        let err = String::from_utf8_lossy(&out.stderr);
+        if !out.status.success() || err.contains("route:") {
+            bail!("route {} → {}", args.join(" "), err.trim());
+        }
+        Ok(())
+    }
+
+    fn networksetup(args: &[&str]) -> Option<String> {
+        let out = Command::new(NETWORKSETUP).args(args).output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+
+    /// Enabled network services (Wi-Fi, Ethernet, …). The first line of the
+    /// listing is a note; disabled services are marked with an asterisk.
+    fn services() -> Vec<String> {
+        networksetup(&["-listallnetworkservices"])
+            .unwrap_or_default()
+            .lines()
+            .skip(1)
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('*'))
+            .map(String::from)
+            .collect()
+    }
+
+    /// Manually set DNS servers of a service; empty when they come from DHCP
+    /// (networksetup then prints a sentence instead of addresses).
+    fn current_dns(service: &str) -> Vec<String> {
+        networksetup(&["-getdnsservers", service])
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.parse::<std::net::IpAddr>().is_ok())
+            .map(String::from)
+            .collect()
+    }
+
+    fn apply_dns(service: &str, servers: &[String]) {
+        let mut args = vec!["-setdnsservers", service];
+        if servers.is_empty() {
+            args.push("Empty"); // back to the servers DHCP hands out
+        } else {
+            args.extend(servers.iter().map(String::as_str));
+        }
+        if networksetup(&args).is_none() {
+            log::warn!("networksetup {} başarısız", args.join(" "));
+        }
+    }
+
+    fn read_state() -> Vec<(String, Vec<String>)> {
+        std::fs::read_to_string(DNS_STATE)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_once('\t'))
+            .map(|(svc, dns)| (svc.to_string(), dns.split_whitespace().map(String::from).collect()))
+            .collect()
+    }
+
+    /// macOS asks the resolvers of its network services, which usually sit on
+    /// the Wi-Fi subnet and would be reached directly, past the tunnel. So
+    /// every service is pointed at the tunnel's DNS address, which the
+    /// 0.0.0.0/1 route carries into GSB-TUN; `restore_dns` undoes it.
+    pub fn set_tunnel_dns(_tun_name: &str, dns: Ipv4Addr) {
+        let dns = dns.to_string();
+        // What a killed run left behind is the real "before".
+        let stale = read_state();
+        let mut saved = SAVED_DNS.lock().unwrap();
+        for svc in services() {
+            let before = match stale.iter().find(|(s, _)| *s == svc) {
+                Some((_, d)) => d.clone(),
+                None => current_dns(&svc).into_iter().filter(|d| *d != dns).collect(),
+            };
+            saved.push((svc, before));
+        }
+        let state: String = saved.iter().map(|(s, d)| format!("{s}\t{}\n", d.join(" "))).collect();
+        if let Err(e) = std::fs::write(DNS_STATE, state) {
+            log::warn!("{DNS_STATE} yazılamadı: {e}");
+        }
+        for (svc, _) in saved.iter() {
+            apply_dns(svc, std::slice::from_ref(&dns));
+        }
+    }
+
+    pub fn restore_dns() {
+        let mut saved = SAVED_DNS.lock().unwrap();
+        for (svc, before) in saved.drain(..) {
+            apply_dns(&svc, &before);
+        }
+        let _ = std::fs::remove_file(DNS_STATE);
+    }
+
+    pub fn flush_dns() {
+        let _ = Command::new("/usr/bin/dscacheutil").arg("-flushcache").output();
+        let _ = Command::new("/usr/bin/killall").args(["-HUP", "mDNSResponder"]).output();
     }
 }
 

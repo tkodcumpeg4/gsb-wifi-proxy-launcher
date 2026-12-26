@@ -1,6 +1,7 @@
 //! gsb-core — GSB Gateway data plane.
 //!
-//! Creates the "GSB-TUN" adapter (Wintun on Windows, /dev/net/tun on Linux),
+//! Creates the "GSB-TUN" adapter (Wintun on Windows, /dev/net/tun on Linux, a
+//! utunN device on macOS, which picks the name itself),
 //! routes all IPv4 traffic into it and
 //! terminates it in a userspace TCP/IP stack (tun2proxy/ipstack):
 //!
@@ -130,8 +131,11 @@ async fn main() {
 
 async fn run(o: Opts) -> Result<()> {
     let mut cfg = tun::Configuration::default();
-    cfg.tun_name(TUN_NAME)
-        .address(TUN_ADDR)
+    // macOS only accepts utunN names; left unset, the kernel takes the next
+    // free one and the "ready" event reports it.
+    #[cfg(not(target_os = "macos"))]
+    cfg.tun_name(TUN_NAME);
+    cfg.address(TUN_ADDR)
         .netmask(TUN_MASK)
         .destination(TUN_GW)
         .mtu(o.mtu)
@@ -149,12 +153,17 @@ async fn run(o: Opts) -> Result<()> {
     });
     let device = tun::create_as_async(&cfg).context(if cfg!(windows) {
         "Wintun adaptörü oluşturulamadı (yönetici yetkisi ve wintun.dll gerekli)"
+    } else if cfg!(target_os = "macos") {
+        "utun adaptörü oluşturulamadı (yönetici/root yetkisi gerekli)"
     } else {
         "TUN adaptörü oluşturulamadı (root veya CAP_NET_ADMIN ve /dev/net/tun gerekli)"
     })?;
-    let tun_index = {
+    let (tun_index, tun_name) = {
         use tun::AbstractDevice;
-        device.tun_index().context("adaptör index alınamadı")? as u32
+        (
+            device.tun_index().context("adaptör index alınamadı")? as u32,
+            device.tun_name().unwrap_or_else(|_| TUN_NAME.to_string()),
+        )
     };
 
     let mut table = routes::RouteTable::new(tun_index, TUN_GW, o.wifi_if, o.wifi_gw);
@@ -173,7 +182,7 @@ async fn run(o: Opts) -> Result<()> {
     if let Some(src) = o.wifi_ip {
         table.pin_source(src).context("Wi-Fi kaynak kuralı")?;
     }
-    routes::set_tunnel_dns(TUN_NAME, TUN_DNS);
+    routes::set_tunnel_dns(&tun_name, TUN_DNS);
     routes::flush_dns();
 
     let mut args = Args::default();
@@ -209,10 +218,22 @@ async fn run(o: Opts) -> Result<()> {
         let _ = tokio::signal::ctrl_c().await;
         ctrl_c.cancel();
     });
+    // macOS: the DNS servers set by set_tunnel_dns outlive the process, so a
+    // plain SIGTERM (logout, shutdown, `kill`) must also end in `restore`.
+    #[cfg(target_os = "macos")]
+    {
+        let term = token.clone();
+        tokio::spawn(async move {
+            if let Ok(mut sig) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+                sig.recv().await;
+                term.cancel();
+            }
+        });
+    }
 
     emit(json!({
         "event": "ready",
-        "tun_name": TUN_NAME,
+        "tun_name": tun_name,
         "tun_index": tun_index,
         "tun_addr": TUN_ADDR.to_string(),
         "dns": TUN_DNS.to_string(),

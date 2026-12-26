@@ -1,0 +1,67 @@
+========================================================================
+        GSB Wi-Fi Gateway & Guvenli Tunel Kontrol Merkezi (macOS)
+========================================================================
+
+"GSB Gateway.app" TEK PARCA bir programdir: motor (gsb-core), panel ve
+proxy listesi icindedir. Calistirinca gerekli parcalari
+~/Library/Application Support/gsb-gateway altina kendi cikarir.
+
+KURULUM:
+------------------------------------------------------------------------
+"GSB Gateway.app"i Uygulamalar (Applications) klasorune surukleyin ve
+acin. Imzali (notarized) degildir; baska bir Mac'ten kopyalandiysa macOS
+ilk acilista engeller:
+  - Uygulamaya sag tiklayip "Ac" deyin, veya
+  - Terminal'de:  xattr -dr com.apple.quarantine "/Applications/GSB Gateway.app"
+Kaynaktan derlemek icin: bash gsb-gateway/build-macos.sh
+(go, cargo ve Xcode komut satiri araclari gerekir.)
+
+AYARLARIN YERI:
+Kullanici adi, sifre, role ayarlari ve proxy listesi:
+  ~/Library/Application Support/gsb-gateway
+Sifre ve role token'i bu klasordeki secret.key ile sifrelenir (AES-GCM).
+secret.key ile config.json birlikte kopyalanirsa sifre acilabilir.
+Klasoru kimseyle paylasmayin.
+
+KULLANIM:
+------------------------------------------------------------------------
+1. "GSB Gateway"i acin. Dock'ta simge cikmaz; menu cubugunda (sag ust)
+   kalkan simgesi belirir. Panel, Chrome/Chromium/Edge/Brave varsa
+   uygulama penceresi olarak, yoksa varsayilan tarayicida acilir.
+   - SOL TIK: paneli acar. SAG TIK: menu (Sanal Adaptor, Sistem Proxy,
+     Cikis).
+   - Panel adresi: http://127.0.0.1:8765
+2. Universite kullanici adi ve sifrenizi girip "Kaydet ve Baglan"a basin.
+3. "Sanal Adaptor: Ac" (tum sistem, UDP dahil) veya "Sistem Proxy: Ac".
+   - Sanal adaptor her acilista YONETICI PAROLASI ister (macOS parola
+     penceresi): utun adaptorunu, rotalari ve DNS'i yalnizca root
+     degistirebilir. Ag degisince adaptor yeniden kurulur ve parola
+     tekrar sorulabilir.
+   - Sistem Proxy, etkin butun ag servislerine (Wi-Fi, Ethernet...)
+     127.0.0.1:8880 yazar; kapatinca geri alir.
+4. Cikmak icin menu cubugu simgesi > "Cikis". Panel penceresini kapatmak
+   programi kapatmaz.
+Terminal modu:
+  "/Applications/GSB Gateway.app/Contents/MacOS/gsb-gateway" --no-tray --no-browser
+(Linux'taki "gsb-gateway cli" terminal ekrani macOS'ta yoktur.)
+
+SANAL ADAPTOR NE YAPAR:
+------------------------------------------------------------------------
+- Bir utunN adaptoru acar (ad macOS tarafindan verilir, orn. utun5).
+- 0.0.0.0/1 ve 128.0.0.0/1 rotalariyla butun IPv4 trafigini ona, proxy
+  sunucusunu ise Wi-Fi ag gecidine yonlendirir.
+- Etkin ag servislerinin DNS sunucusunu 10.255.77.1 yapar; kapaninca
+  eskisini geri yazar.
+
+SORUN GIDERME:
+------------------------------------------------------------------------
+- Program zorla kapatildiysa (kill -9, elektrik kesintisi) DNS ayari
+  10.255.77.1'de kalabilir ve internet "calismiyor" gorunur. Sanal
+  adaptoru bir kez acip kapatmak duzeltir; elle duzeltmek icin:
+    networksetup -setdnsservers Wi-Fi Empty
+- Sistem Proxy acik kaldiysa:
+    networksetup -setwebproxystate Wi-Fi off
+    networksetup -setsecurewebproxystate Wi-Fi off
+- Motorun gunlugu:
+    ~/Library/Application Support/gsb-gateway/gsb-core.log
+- IPv6 tunele girmez (Linux/Windows surumuyle ayni).

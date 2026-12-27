@@ -60,6 +60,7 @@ func newAPI() http.Handler {
 		setForceTun(p.Enable)
 		writeJSON(w, 200, map[string]any{"ok": true, "force_tun": p.Enable})
 	})
+	mux.HandleFunc("POST /api/usage/accept", apiUsageAccept)
 	mux.HandleFunc("POST /api/tun/udpgw", apiRelaySet)
 	mux.HandleFunc("POST /api/relay/test", func(w http.ResponseWriter, r *http.Request) {
 		ms, err := testRelay()
@@ -219,11 +220,12 @@ func apiStatus(w http.ResponseWriter, r *http.Request) {
 			"bind_to_wifi":         c.BindToWifi,
 			"local_bridge":         localProxyAddr,
 		},
-		"sys_proxy": getSystemProxyStatus(),
-		"tun":       tunStatus(),
-		"is_admin":  isElevated(),
-		"force_tun": c.ForceTun,
-		"udpgw":     c.UDPGWServer,
+		"sys_proxy":   getSystemProxyStatus(),
+		"tun":         tunStatus(),
+		"is_admin":    isElevated(),
+		"force_tun":   c.ForceTun,
+		"usage_count": usageCountStatus(c),
+		"udpgw":       c.UDPGWServer,
 		"relay": map[string]any{
 			"server":      c.UDPGWServer,
 			"has_token":   c.RelayToken != "",

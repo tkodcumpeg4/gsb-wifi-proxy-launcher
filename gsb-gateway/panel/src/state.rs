@@ -199,6 +199,13 @@ impl S {
     }
 
     pub fn set_bind_wifi(&mut self, on: bool) { self.send("/api/wifi/bind", json!({"bind_to_wifi": on}), |_, _| {}); }
+    /// "Anladım, devam et": going past the notice accepts the usage count it
+    /// describes. If the notice could not mention it yet, the next start does.
+    pub fn accept_intro(&mut self) {
+        self.close_dialog();
+        let count = &self.status.usage_count;
+        if self.online && count.available && !count.accepted { self.send("/api/usage/accept", json!({}), |_, _| {}); }
+    }
     pub fn set_force_tun(&mut self, on: bool) { self.send("/api/tun/force", json!({"enable": on}), |_, _| {}); }
 
     pub fn connect_wifi(&mut self) {

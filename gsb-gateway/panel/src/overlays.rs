@@ -121,7 +121,7 @@ pub fn dialog(s: &S, cx: &mut Cx<S>) -> Option<El> {
     if s.dialog != Dialog::Transfer { QR.with_borrow_mut(|q| *q = None) }
     let (width, content): (f32, El) = match s.dialog {
         Dialog::None => return None,
-        Dialog::Intro => (580.0, intro()),
+        Dialog::Intro => (580.0, intro(s)),
         Dialog::Elevate => (430.0, elevate()),
         Dialog::Transfer => (700.0, transfer(s, cx)),
     };
@@ -155,14 +155,17 @@ fn prose(marked: &str, font: TextStyle, ink: Color) -> El {
 
 const PURPOSE: &str = "Bu araç; GSB/KYK Wi-Fi ağında, kullanıcının *kendi* üniversite proxy hesabı ve *kendi* sunucusuyla tüm sistem trafiğini (TCP, DNS ve röle üzerinden UDP) bir tünelden geçirmek için kişisel bir araçtır. Sanal bir ağ bağdaştırıcısı (GSB-TUN) oluşturur.";
 const DISCLAIMER: &str = "*Sorumluluk Reddi.* Ağ filtrelerini/kısıtlamalarını atlatmak, DPI'ı aşmak, proxy'nin izin vermediği *UDP trafiğini harici bir röle üzerinden tünellemek* veya trafiği gizlemek ilgili kurumun ağ kullanım politikasına (AUP) aykırı olabilir ve hesabın askıya alınması dâhil disiplin sonuçları doğurabilir. Spoofing, UDP rölesi ve tünelleme özelliklerini kullanmak tamamen kullanıcının inisiyatifindedir; her türlü sorumluluk kullanıcıya aittir. Başkasına ait hesapları veya izinsiz erişimi kapsamaz.";
+/// What the usage count sends (control/usage_count.go); keep the two in step.
+const COUNT: &str = "*Anonim kullanım sayımı.* Devam ettiğinizde uygulama, kaç kurulumun kullanıldığını saymak için günde bir kez sürümünü, işletim sistemini ve bunun ilk ya da bu ayki ilk sinyal olup olmadığını gönderir. Kimlik, hesap, proxy ya da gezinme bilgisi içermez.";
 
-fn intro() -> El {
+fn intro(s: &S) -> El {
     col().gap(16.0)
         .child(row().items_center().gap(12.0).child(logo(36.0)).child(text("GSB Proxy").font(theme::H1).color(theme::fg())))
         .child(prose(PURPOSE, PROSE, theme::fg2()))
         .child(el().w_full().px(15.0).py(13.0).radius(12.0).fill(theme::solar().alpha(0.08)).border(1.0, theme::solar().alpha(0.28))
             .child(prose(DISCLAIMER, NOTE, theme::fg2()).shrink()))
-        .child(theme::button("intro-ok", "Anladım, devam et", Kind::Primary, true, S::close_dialog)
+        .children((s.online && s.status.usage_count.available).then(|| prose(COUNT, NOTE, theme::muted())))
+        .child(theme::button("intro-ok", "Anladım, devam et", Kind::Primary, true, S::accept_intro)
             .w_full().h(42.0).autofocus().default_button())
 }
 
@@ -343,6 +346,24 @@ mod tests {
     }
 
     fn tree(rt: &Runtime<S>) -> String { rt.accessibility_json().to_string() }
+
+    #[test]
+    fn going_past_the_notice_accepts_the_count_it_describes() {
+        for (available, accepted, want) in [(true, false, Some("/api/usage/accept")), (true, true, None), (false, false, None)] {
+            let mut rt = open(Dialog::Intro);
+            let app = rune::App::new(rune::AppSpec::new("test", (900.0, 640.0), || unreachable!(), screen));
+            rt.update(|s, _| {
+                s.api = Some(crate::api::Api("127.0.0.1:9".parse().unwrap()));
+                s.handle = Some(app.handle());
+                s.status.usage_count = crate::api::UsageCount { available, accepted };
+            });
+            rt.frame(0.0);
+            assert_eq!(rt.state.busy, None);
+            rt.click("intro-ok");
+            assert!(rt.state.dialog == Dialog::None);
+            assert_eq!(rt.state.busy, want);
+        }
+    }
 
     #[test]
     fn escape_closes_all_dialogs_but_the_intro() {

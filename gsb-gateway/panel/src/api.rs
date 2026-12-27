@@ -32,7 +32,19 @@ pub struct Status {
     #[serde(deserialize_with = "nullable")]
     pub relay: Relay,
     pub force_tun: bool,
+    #[serde(deserialize_with = "nullable")]
+    pub usage_count: UsageCount,
     pub is_admin: bool,
+}
+
+/// The anonymous usage count (control/usage_count.go).
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+pub struct UsageCount {
+    /// This build has a counter to report to; otherwise the notice leaves it out.
+    pub available: bool,
+    /// The user went past the start-up notice.
+    pub accepted: bool,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

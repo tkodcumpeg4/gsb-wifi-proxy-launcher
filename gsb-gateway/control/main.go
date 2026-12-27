@@ -64,6 +64,7 @@ func startGateway(dir string, withTun, restoreTun bool) {
 	loadConfig()
 	loadUsage()
 	go usagePersistLoop()
+	go usageCountLoop()
 
 	// After a UAC relaunch the old instance may still hold the ports briefly.
 	ln := listenRetry(webUIAddr, 10*time.Second)

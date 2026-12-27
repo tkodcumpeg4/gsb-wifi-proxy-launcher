@@ -8,4 +8,4 @@
 {"uni":"Çok Uzun İsimli Mühendislik ve Mimarlık Fakültesi Rektörlüğü","host":"203.0.113.90","port":8080,"ip":null,"is_active":false,"has_Saved_creds":true,"scan":null},
 {"uni":"Kuzey Üniversitesi","host":"203.0.113.12","port":8080,"ip":"","is_active":false,"has_Saved_creds":false,"scan":{"tcp_ok":true,"status_code":403,"status_text":"403 Forbidden","latency_ms":120}}],
 "tun":{"running":true,"starting":false,"adapter":"GSB-TUN","udp":true,"tx_bytes":41943040,"rx_bytes":692060160,"last_error":""},
-"relay":{"server":"203.0.113.10:443","has_token":true,"fingerprint":"AB:CD:EF"},"force_tun":true,"is_admin":true}
+"relay":{"server":"203.0.113.10:443","has_token":true,"fingerprint":"AB:CD:EF"},"force_tun":true,"usage_count":{"available":true,"accepted":false},"is_admin":true}

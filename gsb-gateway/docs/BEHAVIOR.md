@@ -135,6 +135,7 @@ korunur ve sonraki açılışta proxy yeniden açılır. Başka bir programın p
 | `POST /api/relay/test` | – | `{ok, latency_ms}` / `{ok:false, error}` |
 | `POST /api/app/elevate` | – | UAC ile `--tun` bayrağıyla yeniden başlatır |
 | `POST /api/app/quit` | – | TUN'u kapatır, süreçten çıkar |
+| `POST /api/usage/accept` | – | `{ok}`; açılış bildirimi geçildi, kullanım sayımı başlar |
 | `POST /api/window/panel` | `{}` | `{ok:true}`; tam paneli açar (tepsi önizlemesi kullanır) |
 
 ## Tepsi (tray) uygulaması ve force-TUN
@@ -178,3 +179,16 @@ korunur ve sonraki açılışta proxy yeniden açılır. Başka bir programın p
 - `total_bytes`: ömür boyu veri `usage.json`'da (AppData) tutulur; `baseTotalBytes` açılışta
   yüklenir, panelde "Toplam Veri" olarak gösterilir (oturum verisi ayrı). 30 sn'de bir ve
   çıkışta kaydedilir.
+
+## Anonim kullanım sayımı
+
+- Açılış penceresi sayımı anlatır; "Anladım, devam et" `usage_count`'u `true` yapar. Ayrı bir
+  anahtar yoktur; öncesinde hiçbir şey gönderilmez. Android'de pencere kabul edilene kadar
+  gösterilir. Yalnızca terminalden kullanılan Linux kurulumları sayılmaz. Kabulden sonra `usageCountLoop` 1–10 dakikada bir bakar
+  ve Türkiye saatine göre günde bir kez `{v, os, month, new}` gönderir. Sunucu 2xx dönerse gün
+  `usage_count_day`'e yazılır; dönmezse yeniden denenir.
+- Kimlik yoktur: günlük aktif = sinyal sayısı, aylık aktif = `month:true` sayısı.
+- Yalnızca etkin proxy üzerinden gider; ad DoH ile çözülür, CONNECT'e IP verilir. Sertifika
+  doğrulanamazsa (ör. MITM) bir şey gönderilmez.
+- `usageCountURL` boşsa sayaç yoktur: bildirimde geçmez, hiçbir şey gönderilmez.
+- Sunucu: `gsb-gateway/counter` (Zorven Worker).

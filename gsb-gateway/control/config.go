@@ -55,6 +55,8 @@ type Config struct {
 	RelayTokenEnc      string            `json:"relay_token_enc,omitempty"`
 	RelayFingerprint   string            `json:"relay_fingerprint,omitempty"`
 	CustomProxies      []CustomProxy     `json:"custom_proxies"`
+	UsageCount         bool              `json:"usage_count"`               // notice accepted, see usage_count.go
+	UsageCountDay      string            `json:"usage_count_day,omitempty"` // last reported day
 }
 
 func defaultConfig() *Config {

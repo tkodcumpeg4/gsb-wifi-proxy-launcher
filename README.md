@@ -183,6 +183,16 @@ destinations.
   institution actively MITM-inspects. DNS lookups are hidden from the campus resolver.
 - A single heavy encrypted flow to one datacenter IP (the relay) is itself a clear
   sign that a tunnel is in use.
+- **Anonymous usage count.** The start-up notice describes it, and continuing past the
+  notice accepts it; nothing is sent before that. The app then reports once a day:
+  its version, the operating system, and whether this is its first report ever or
+  this month. There is no user or device ID and nothing about your account, proxy or
+  browsing. The report goes through your proxy, so the counter sees the proxy's address,
+  not yours; the counter stores only daily totals, but the service it runs on may keep
+  connection records for a limited time. The proxy sees a connection to the counter's IP.
+  Code:
+  [`control/usage_count.go`](gsb-gateway/control/usage_count.go),
+  [`counter/worker.js`](gsb-gateway/counter/worker.js).
 
 ## License
 
@@ -288,6 +298,17 @@ Sesli arama/oyun/QUIC gibi UDP trafiğini taşımak için kendi Linux sunucunuzd
 `gsb-relay`'i çalıştırın; proxy yalnızca `CONNECT :443`'e izin verdiği için **:443**'te
 dinlemelidir. Kurulum adımları yukarıdaki İngilizce bölümdedir. Röle, istemcileri
 paylaşılan bir token ile doğrular ve sertifikasını SHA-256 parmak iziyle sabitler.
+
+### Gizlilik: anonim kullanım sayımı
+
+Açılış penceresinde anlatılır; **"Anladım, devam et"** ile kabul edilir ve öncesinde hiçbir
+şey gönderilmez. Kabulden sonra uygulama günde bir kez şunları gönderir:
+sürüm, işletim sistemi, bunun ilk sinyal ve bu ayki ilk sinyal olup olmadığı. Kullanıcı
+ya da cihaz kimliği yoktur; hesap, üniversite, proxy ve gezinme bilgisi gönderilmez.
+
+Sinyal proxy'nizin üzerinden gider: sayaç sizin değil proxy'nin adresini görür, proxy de
+sayacın IP adresine bir bağlantı görür. Sayaç yalnızca günlük toplamları saklar; üzerinde
+çalıştığı hizmet bağlantı kayıtlarını sınırlı bir süre tutabilir.
 
 ### Lisans
 

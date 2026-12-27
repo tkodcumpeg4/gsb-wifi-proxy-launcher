@@ -74,6 +74,9 @@ HKCU `Environment` → `HTTP_PROXY/HTTPS_PROXY/ALL_PROXY=http://127.0.0.1:8880`,
 `netsh winhttp set proxy 127.0.0.1:8880 "localhost;127.*;10.*;192.168.*"`.
 Kapatılırken bunların tersi (`netsh winhttp reset proxy`).
 
+Uygulama çıkarken proxy 127.0.0.1:8880'i gösteriyorsa geri alınır; `system_proxy_enabled`
+korunur ve sonraki açılışta proxy yeniden açılır. Başka bir programın proxy'sine dokunulmaz.
+
 ## WireSock
 
 `C:\Program Files\WireSock Secure Connect\bin\wiresock-client.exe run -config warp_wg.conf

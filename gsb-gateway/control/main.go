@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -70,6 +71,7 @@ func startGateway(dir string, withTun, restoreTun bool) {
 	go poolWarmerLoop()
 	go watchUplink()
 	go runLocalBridge()
+	go resumeSystemProxy()
 	go run8888Test()
 	go scanAllProxies()
 
@@ -117,10 +119,17 @@ func listenRetry(addr string, wait time.Duration) net.Listener {
 	}
 }
 
-// shutdown tears down the TUN adapter (routes are restored by gsb-core)
-// before exiting. The persisted tun_enabled flag is left untouched so the
-// next start comes back in the same mode.
+// shutdownMu is never unlocked: quitting from the tray calls shutdown from
+// two goroutines, and the second must not exit before the first has cleaned up.
+var shutdownMu sync.Mutex
+
+// shutdown releases the system proxy and tears down
+// the TUN adapter (routes are restored by gsb-core) before exiting. The
+// persisted tun_enabled and system_proxy_enabled flags are kept so the next
+// start comes back in the same mode.
 func shutdown(code int) {
+	shutdownMu.Lock()
+	releaseSystemProxy()
 	saveUsage()
 	stopTUN()
 	os.Exit(code)

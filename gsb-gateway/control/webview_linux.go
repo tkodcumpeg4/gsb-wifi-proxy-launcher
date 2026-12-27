@@ -7,10 +7,10 @@ import (
 	"syscall"
 )
 
-// On Linux the panel opens as a Chromium-family app window (its own profile
+// Without a working gsb-panel (panel_rune.go) the panel opens as a Chromium-family app window (its own profile
 // under <data>/webview, no tabs or address bar) and falls back to the default
 // browser. There is no embedded WebView: webkit2gtk would need cgo.
-func openPanel() {
+func openPanelFallback() {
 	url := "http://" + webUIAddr
 	for _, browser := range []string{
 		"chromium", "chromium-browser", "google-chrome", "google-chrome-stable",
@@ -29,7 +29,3 @@ func openPanel() {
 	}
 	openURL(url)
 }
-
-// openTrayPopup: Linux tray hosts have no anchored popups, so a click opens
-// the full panel.
-func openTrayPopup() { openPanel() }

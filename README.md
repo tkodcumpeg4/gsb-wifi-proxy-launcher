@@ -35,7 +35,7 @@ flowchart LR
     Proxy --> Internet(("Internet"))
     Bridge -.->|"UDP over TLS :443"| Relay["gsb-relay (your VPS)<br/>udpgw over TLS"]
     Relay -.-> Internet
-    Panel["Panel / tray UI<br/>127.0.0.1:8765 (WebView2)"] --- Bridge
+    Panel["Panel / tray UI<br/>gsb-panel (Rust, Rune)"] ---|"HTTP API<br/>127.0.0.1:8765"| Bridge
 ```
 
 - **TCP** → `CONNECT host:port` through the proxy. Host names come from a local
@@ -57,26 +57,28 @@ flowchart LR
 |---|---|---|
 | `gsb-gateway/control` | Go | Tray app, web panel (`:8765`), HTTP/`CONNECT` bridge (`:8880`), OS integration in `*_windows.go` / `*_linux.go` (TUN supervision, routes, system proxy, secret storage). Ships as a single `GSB_Gateway.exe` with the other pieces embedded. |
 | `gsb-gateway/core` | Rust | Data plane: creates the TUN adapter (Wintun on Windows, `/dev/net/tun` on Linux) and terminates traffic in a userspace TCP/IP stack ([tun2proxy]/ipstack), forwarding to the bridge. |
+| `gsb-gateway/panel` | Rust | The native panel window and tray flyout, drawn with [Rune](https://github.com/anomalyco/rune); talks to `control` over its local HTTP API. Embedded as `gsb-panel`. |
 | `gsb-gateway/relay` | Go | Optional UDP relay for a Linux VPS: TLS on `:443`, shared-token auth, udpgw forwarding. |
-| `ui.html` | HTML | The panel, embedded into the exe and served locally. |
+| `ui.html`, `mini.html` | HTML | The web panel and flyout, embedded and served locally. Used on Android, in a browser, and when `gsb-panel` cannot run. |
 
 See [`gsb-gateway/docs/BEHAVIOR.md`](gsb-gateway/docs/BEHAVIOR.md) for the detailed
 behavior and the HTTP API.
 
 ## Build
 
-Requirements: Windows, **Go 1.26+**, **Rust** (stable), and the WebView2 runtime
-(present by default on Windows 10/11).
+Requirements: Windows, **Go 1.26+**, and **Rust** (stable, through rustup:
+`gsb-gateway/panel/rust-toolchain.toml` pins the version the panel needs). The WebView2
+runtime (present by default on Windows 10/11) is only the fallback for the panel window.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File gsb-gateway\build.ps1
 ```
 
-This compiles the Rust core, stages it plus the signed `wintun.dll` and the proxy
-list into `gsb-gateway\control\embedded\`, generates the app icon, builds a single
-`GSB_Gateway.exe`, and assembles `dist\` + `GSB_Gateway.zip`.
+This compiles the Rust core and the native panel, stages them plus the signed
+`wintun.dll` and the proxy list into `gsb-gateway\control\embedded\`, generates the
+app icon, builds a single `GSB_Gateway.exe`, and assembles `dist\` + `GSB_Gateway.zip`.
 
-> The committed `embedded/gsb-core.exe` and `embedded/wintun.dll` are empty
+> The committed `embedded/gsb-core.exe`, `gsb-panel.exe` and `wintun.dll` are empty
 > placeholders so `go build` compiles on a fresh clone; `build.ps1` fills them with
 > the real binaries. See [`gsb-gateway/control/embedded/README.md`](gsb-gateway/control/embedded/README.md).
 
@@ -116,8 +118,9 @@ Differences from Windows:
 - Secrets are sealed with AES-GCM under `~/.config/gsb-gateway/secret.key` (weaker
   than DPAPI: the key file sits next to the config). **Force traffic through TUN**
   and WireSock are Windows-only.
-- The panel opens as a Chromium/Chrome/Edge/Brave app window, else in the default
-  browser. On GNOME the tray icon needs the AppIndicator extension.
+- The tray icon opens the full panel; there is no flyout. If `gsb-panel` cannot run
+  (it needs glibc), the panel opens as a Chromium/Chrome/Edge/Brave app window, else in
+  the default browser. On GNOME the tray icon needs the AppIndicator extension.
 
 Without a desktop (SSH, a server, a console login) use the terminal settings screen:
 `gsb-gateway cli` opens tabs for status, login, the proxy list, network options, the
@@ -129,7 +132,8 @@ commands for scripts: `gsb-gateway cli status | tun on|off | sysproxy on|off |
 proxy HOST:PORT | login USER | export | import CODE PIN`. With no X11/Wayland session,
 plain `gsb-gateway` starts headless.
 
-Build on Linux with Go 1.26+, Rust, the musl target and `musl-tools` (static core):
+Build on Linux with Go 1.26+, Rust, the musl target and `musl-tools` (static core), plus
+`libxkbcommon-dev` and `libwayland-dev` for the panel, which is a glibc build:
 
 ```bash
 rustup target add x86_64-unknown-linux-musl
@@ -223,15 +227,16 @@ bölümdeki diyagrama bakın.
 
 ### Derleme
 
-Gereksinimler: Windows, **Go 1.26+**, **Rust** (stable) ve WebView2 çalışma zamanı
-(Windows 10/11'de varsayılan gelir).
+Gereksinimler: Windows, **Go 1.26+**, **Rust** (stable, rustup ile; panelin sürümünü
+`gsb-gateway/panel/rust-toolchain.toml` belirler). WebView2 çalışma zamanı (Windows
+10/11'de varsayılan gelir) yalnızca panel penceresinin yedeğidir.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File gsb-gateway\build.ps1
 ```
 
-Bu komut; Rust çekirdeğini derler, onu + imzalı `wintun.dll`'i + proxy listesini
-`gsb-gateway\control\embedded\` altına yerleştirir, ikonu üretir, **tek parça**
+Bu komut; Rust çekirdeğini ve yerel paneli (`gsb-panel`, Rune) derler, onları +
+imzalı `wintun.dll`'i + proxy listesini `gsb-gateway\control\embedded\` altına yerleştirir, ikonu üretir, **tek parça**
 `GSB_Gateway.exe` üretir ve `dist\` + `GSB_Gateway.zip` hazırlar.
 
 ### Kullanım
@@ -265,7 +270,9 @@ tar xzf GSB_Gateway-linux-amd64.tar.gz && cd GSB_Gateway && ./install.sh
   giriş, proxy listesi, ağ ayarları, UDP rölesi ve telefona aktarım QR'ı; `t` sanal
   adaptör, `s` sistem proxy. Betikler için: `gsb-gateway cli status`, `tun on|off`,
   `export` vb.
-- Derleme: `bash gsb-gateway/build-linux.sh` (Go, Rust, musl hedefi ve `musl-tools`).
+- Derleme: `bash gsb-gateway/build-linux.sh` (Go, Rust, musl hedefi, `musl-tools`;
+  panel için `libxkbcommon-dev` ve `libwayland-dev`). `gsb-panel` çalışamazsa panel
+  tarayıcıda açılır.
 
 ### Android (beta)
 

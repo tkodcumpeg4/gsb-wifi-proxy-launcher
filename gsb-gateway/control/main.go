@@ -123,12 +123,13 @@ func listenRetry(addr string, wait time.Duration) net.Listener {
 // two goroutines, and the second must not exit before the first has cleaned up.
 var shutdownMu sync.Mutex
 
-// shutdown releases the system proxy and tears down
+// shutdown closes the panel windows, releases the system proxy and tears down
 // the TUN adapter (routes are restored by gsb-core) before exiting. The
 // persisted tun_enabled and system_proxy_enabled flags are kept so the next
 // start comes back in the same mode.
 func shutdown(code int) {
 	shutdownMu.Lock()
+	closeRuneWindows()
 	releaseSystemProxy()
 	saveUsage()
 	stopTUN()

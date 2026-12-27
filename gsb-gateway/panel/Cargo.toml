@@ -1,0 +1,20 @@
+[package]
+name = "gsb-panel"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "GSB Gateway's native control panel and tray flyout, drawn with Rune"
+publish = false
+
+[dependencies]
+# Rune is pre-release: pin a `dev` revision (dev is never rewritten).
+rune = { git = "https://github.com/anomalyco/rune", rev = "285d8f17119505255758223823419e1d17cfd238" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

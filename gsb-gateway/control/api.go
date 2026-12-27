@@ -69,6 +69,11 @@ func newAPI() http.Handler {
 		}
 		writeJSON(w, 200, map[string]any{"ok": true, "latency_ms": ms})
 	})
+	// The tray flyout is a process of its own and cannot open the panel itself.
+	mux.HandleFunc("POST /api/window/panel", func(w http.ResponseWriter, r *http.Request) {
+		openPanel()
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
 	mux.HandleFunc("POST /api/open", func(w http.ResponseWriter, r *http.Request) {
 		var p struct {
 			URL string `json:"url"`

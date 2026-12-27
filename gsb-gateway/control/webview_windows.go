@@ -13,7 +13,8 @@ import (
 
 const panelWindowTitle = "GSB Proxy Kontrol Paneli"
 
-// The panel is shown in a single embedded WebView2 window owned by this
+// The fallback for when gsb-panel is missing or does not run (panel_rune.go):
+// the panel is shown in a single embedded WebView2 window owned by this
 // process, so it behaves like a native app and never multiplies: a second
 // request just brings the existing window to the front. If the WebView2
 // runtime is missing, it falls back to an Edge/Chrome app window.
@@ -24,7 +25,7 @@ var panel struct {
 	active bool
 }
 
-func openPanel() {
+func openPanelFallback() {
 	panel.mu.Lock()
 	if panel.active {
 		// A window is open or still being created — never spawn a second one;
@@ -113,7 +114,9 @@ func focusWindow(h windows.HWND) {
 		return
 	}
 	const swRestore = 9
-	procShowWindow.Call(uintptr(h), swRestore)
+	if !isZoomed(h) { // it would shrink a maximized window
+		procShowWindow.Call(uintptr(h), swRestore)
+	}
 	procSetForeground.Call(uintptr(h))
 }
 

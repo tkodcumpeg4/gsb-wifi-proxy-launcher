@@ -10,7 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// The tray preview: a small borderless WebView2 window (mini.html) anchored
+// The tray preview when gsb-panel cannot be used (panel_rune.go): a small borderless WebView2 window (mini.html) anchored
 // to the bottom-right of the work area, next to the tray. It hides when it
 // loses focus, like the Wi-Fi / volume flyouts, and is kept alive while hidden
 // so the next click shows it instantly. "Detaylı Paneli Aç" opens the full
@@ -30,7 +30,7 @@ const (
 	miniMargin = 12
 )
 
-func openTrayPopup() {
+func openTrayPopupFallback() {
 	mini.mu.Lock()
 	if !mini.active {
 		mini.active = true

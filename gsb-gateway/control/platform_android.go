@@ -15,7 +15,8 @@ func defaultDataDir() string {
 func openURL(url string) {}
 
 // The panel lives in the app's WebView; there is no tray or browser window.
-func openPanel()     {}
-func openTrayPopup() {}
+func openPanel()        {}
+func openTrayPopup()    {}
+func closeRuneWindows() {}
 
 func runTray() { select {} }

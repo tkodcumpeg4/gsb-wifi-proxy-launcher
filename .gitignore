@@ -14,6 +14,7 @@ warp_wg.conf
 gsb-gateway/control/bin/
 gsb-gateway/relay/bin/
 gsb-gateway/core/target/
+gsb-gateway/panel/target/
 *.syso
 
 
@@ -25,5 +26,6 @@ Thumbs.db
 
 # Keep the committed empty placeholder (build.ps1 fills it locally)
 !gsb-gateway/control/embedded/gsb-core.exe
+!gsb-gateway/control/embedded/gsb-panel.exe
 gsb-gateway/core-mobile/target/
 *.apk

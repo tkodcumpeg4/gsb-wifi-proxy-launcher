@@ -23,7 +23,7 @@ KULLANIM:
    (saat yaninda) bir kalkan simgesi olarak calisir; ayar penceresi
    uygulama gibi acilir.
    - Tepsi simgesine SOL TIK: ayar paneli UYGULAMA PENCERESI olarak acilir
-     (WebView2; tek pencere, tekrar tiklayinca ayni pencere one gelir).
+     (yerel pencere; acilamazsa WebView2; tek pencere, tekrar tiklayinca ayni pencere one gelir).
    - Tepsi simgesine SAG TIK: menu (Sanal Adaptor, Sistem Proxy,
      Trafigi TUN'a Zorla, Cikis).
 2. Universite kullanici adi ve sifrenizi girip "Kaydet ve Baglan"a basin.

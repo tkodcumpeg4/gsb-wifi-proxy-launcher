@@ -135,6 +135,7 @@ korunur ve sonraki açılışta proxy yeniden açılır. Başka bir programın p
 | `POST /api/relay/test` | – | `{ok, latency_ms}` / `{ok:false, error}` |
 | `POST /api/app/elevate` | – | UAC ile `--tun` bayrağıyla yeniden başlatır |
 | `POST /api/app/quit` | – | TUN'u kapatır, süreçten çıkar |
+| `POST /api/window/panel` | `{}` | `{ok:true}`; tam paneli açar (tepsi önizlemesi kullanır) |
 
 ## Tepsi (tray) uygulaması ve force-TUN
 
@@ -151,10 +152,26 @@ korunur ve sonraki açılışta proxy yeniden açılır. Başka bir programın p
   TUN kapanınca geri yüklenir). Proxy/röle `/32` baypas rotaları önek uzunluğuyla kazandığı
   için uplink onları taşımaya devam eder; geri kalan her şey GSB-TUN'u tercih eder.
 
-## Gömülü panel (WebView2) ve kalıcı kullanım
+## Yerel panel (gsb-panel, Rune)
 
-- Panel artık süreç içinde gömülü bir WebView2 penceresi (go-webview2); Edge dışarıdan
-  açılmaz. Tek örnek: `openPanel` açıksa (veya oluşturuluyorsa) ikinci pencere açmaz,
+- Panel ve tepsi önizlemesi, exe'ye gömülü `gsb-panel` programıdır (`gsb-gateway/panel`,
+  Rust + Rune). `<veri>\bin` altına çıkarılır. Her pencere ayrı bir süreçtir:
+  `gsb-panel --api 127.0.0.1:8765` tam panel, `--mini` önizleme. Pencere kapanınca süreç
+  biter; geri kalan her şey HTTP API üzerinden yürür.
+- En fazla bir panel süreci olur. İkinci istek mevcut pencereyi öne getirir (Linux'ta
+  yalnızca X11'de ve `xdotool` kuruluysa).
+- Tepsiye sol tık (Windows) önizlemeyi açar, açıksa kapatır. Önizleme odağı kaybedince
+  kendini kapatır; kapanmasından sonraki 400 ms içindeki tık yok sayılır, çünkü onu kapatan
+  zaten o tıktır.
+- `gsb-panel` derlemede yoksa, başlatılamazsa ya da ilk 5 sn içinde hatayla kapanırsa aşağıdaki
+  WebView2 penceresi (Linux'ta tarayıcı) açılır ve uygulama yeniden başlayana kadar o kullanılır.
+- Alt sürece `HTTP_PROXY` ve benzeri değişkenler aktarılmaz. Uygulama çıkarken iki süreci de
+  kapatır.
+
+## Gömülü panel (WebView2, yedek) ve kalıcı kullanım
+
+- Yedek panel süreç içinde gömülü bir WebView2 penceresi (go-webview2); Edge dışarıdan
+  açılmaz. Tek örnek: `openPanelFallback` açıksa (veya oluşturuluyorsa) ikinci pencere açmaz,
   mevcut pencereyi öne getirir (`Dispatch`+`SetForegroundWindow`). WebView2 çalışma zamanı
   yoksa Edge/Chrome `--app` penceresine düşer. Pencere kendi kilitli OS thread'inde `Run()`
   ile çalışır; systray ana goroutine'de.

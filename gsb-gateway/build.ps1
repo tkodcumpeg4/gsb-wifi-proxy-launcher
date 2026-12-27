@@ -17,6 +17,12 @@ cargo build --release
 if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
 Pop-Location
 
+# The native panel (Rune); its rust-toolchain.toml picks the toolchain.
+Push-Location (Join-Path $PSScriptRoot 'panel')
+cargo build --release
+if ($LASTEXITCODE -ne 0) { throw 'panel cargo build failed' }
+Pop-Location
+
 # Official WireGuard-signed wintun.dll shipped inside the wintun-bindings crate.
 $wintun = Get-ChildItem "$env:USERPROFILE\.cargo\registry\src\*\wintun-bindings-*\wintun\bin\amd64\wintun.dll" |
   Sort-Object FullName -Descending | Select-Object -First 1
@@ -24,11 +30,12 @@ if (-not $wintun) { throw 'wintun.dll not found in cargo registry' }
 if ((Get-AuthenticodeSignature $wintun.FullName).Status -ne 'Valid') { throw 'wintun.dll signature invalid' }
 
 # Stage files to embed into the single GSB_Gateway.exe: the Rust core, the
-# signed wintun.dll and the proxy list. The icon resource (.syso) is picked up
+# native panel, the signed wintun.dll and the proxy list. The icon resource (.syso) is picked up
 # automatically by `go build`.
 $emb = Join-Path $PSScriptRoot 'control\embedded'
 New-Item -ItemType Directory -Force $emb | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'core\target\release\gsb-core.exe') (Join-Path $emb 'gsb-core.exe') -Force
+Copy-Item (Join-Path $PSScriptRoot 'panel\target\release\gsb-panel.exe') (Join-Path $emb 'gsb-panel.exe') -Force
 Copy-Item $wintun.FullName (Join-Path $emb 'wintun.dll') -Force
 Copy-Item (Join-Path $root 'list.txt') (Join-Path $emb 'list.txt') -Force
 
@@ -66,8 +73,8 @@ foreach ($f in 'ui.html', 'mini.html', 'list.txt', 'BeniOku.txt') {
 }
 Write-Host "dist hazir: $dist"
 
-# Portable zip: a single self-contained GSB_Gateway.exe (gsb-core, wintun.dll
-# and the proxy list are embedded) plus the readme and the Linux relay. Runtime
+# Portable zip: a single self-contained GSB_Gateway.exe (gsb-core, gsb-panel,
+# wintun.dll and the proxy list are embedded) plus the readme and the Linux relay. Runtime
 # state (config.json, usage.json, logs) lives in %APPDATA%\GSB Gateway.
 $stage = Join-Path $env:TEMP 'gsb-gateway-zip\GSB_Gateway'
 if (Test-Path (Split-Path $stage)) { Remove-Item (Split-Path $stage) -Recurse -Force }

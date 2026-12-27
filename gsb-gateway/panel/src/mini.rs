@@ -102,7 +102,7 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let page = if short { page.child(body).scroll(rune::ScrollSpec::default()) } else { page.child(body.grow(1.0)) };
     el().key("mini").w_full().h_full().fill(theme::void()).border(1.0, theme::line()).clip_soft(0.0)
         .on_escape(close)
-        .child(crate::space::sky(cx.window_size()))
+        .child(crate::space::sky(cx.window_size(), None))
         .child(page)
         // Turning TUN on without admin rights asks here, as in the panel.
         .children(crate::overlays::dialog(s, cx))

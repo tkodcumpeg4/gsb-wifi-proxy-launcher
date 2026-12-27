@@ -274,8 +274,8 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
     let body = el().w_full().h_full().pt(top + 6.0).pr(right).pb(bottom + 8.0).pl(left)
         .child(row().w_full().h_full().justify_center()
             .child(page.key("page").w_full().max_w(MAX_W).h_full().min_h(0.0).px(16.0).gap(12.0)));
-    let root = el().key("phone").w_full().h_full().fill(theme::void())
-        .child(space::sky(cx.window_size()))
+    let root = el().key("phone").w_full().h_full()
+        .child(space::sky(cx.window_size(), Some(cx.env().scale)))
         .child(body)
         .children(overlays::dialog(s, cx));
     if s.phone.page == Page::Home || s.dialog != Dialog::None { return root }

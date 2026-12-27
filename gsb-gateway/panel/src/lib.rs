@@ -7,6 +7,7 @@
 mod api;
 mod mini;
 mod overlays;
+mod paint;
 pub mod phone;
 mod sidebar;
 mod space;
@@ -33,7 +34,7 @@ fn view(s: &S, cx: &mut Cx<S>) -> El {
         .child(sidebar::view(s, cx))
         .child(tabs::view(s, cx));
     el().w_full().h_full().fill(theme::void())
-        .child(space::sky(cx.window_size()))
+        .child(space::sky(cx.window_size(), None))
         .child(col().w_full().h_full().child(overlays::header(s, cx)).child(body))
         .children(overlays::dialog(s, cx))
 }

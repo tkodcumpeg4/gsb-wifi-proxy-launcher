@@ -57,9 +57,9 @@ flowchart LR
 |---|---|---|
 | `gsb-gateway/control` | Go | Tray app, web panel (`:8765`), HTTP/`CONNECT` bridge (`:8880`), OS integration in `*_windows.go` / `*_linux.go` (TUN supervision, routes, system proxy, secret storage). Ships as a single `GSB_Gateway.exe` with the other pieces embedded. |
 | `gsb-gateway/core` | Rust | Data plane: creates the TUN adapter (Wintun on Windows, `/dev/net/tun` on Linux) and terminates traffic in a userspace TCP/IP stack ([tun2proxy]/ipstack), forwarding to the bridge. |
-| `gsb-gateway/panel` | Rust | The native panel window and tray flyout, drawn with [Rune](https://github.com/anomalyco/rune); talks to `control` over its local HTTP API. Embedded as `gsb-panel`. |
+| `gsb-gateway/panel` | Rust | The native panel window, the tray flyout and the Android screens, drawn with [Rune](https://github.com/anomalyco/rune); talks to `control` over its local HTTP API. Embedded as `gsb-panel`; `panel/mobile` builds it as `libgsbpanel.so` for Android. |
 | `gsb-gateway/relay` | Go | Optional UDP relay for a Linux VPS: TLS on `:443`, shared-token auth, udpgw forwarding. |
-| `ui.html`, `mini.html` | HTML | The web panel and flyout, embedded and served locally. Used on Android, in a browser, and when `gsb-panel` cannot run. |
+| `ui.html`, `mini.html` | HTML | The web panel and flyout, embedded and served locally. Used in a browser and when `gsb-panel` cannot run. |
 
 See [`gsb-gateway/docs/BEHAVIOR.md`](gsb-gateway/docs/BEHAVIOR.md) for the detailed
 behavior and the HTTP API.
@@ -142,11 +142,13 @@ bash gsb-gateway/build-linux.sh   # -> dist-linux/ + GSB_Gateway-linux-amd64.tar
 
 ## Android (beta)
 
-The Android app (`gsb-gateway/mobile/android`) runs the same Go bridge and panel
-as a child process and the Rust core (`gsb-gateway/core-mobile`) on the TUN that
-`VpnService` provides, so WARP-Shield, TLS masking, the proxy list and the UDP relay
-work as on the desktop. The home screen is the tray preview page; "Detaylı Paneli
-Aç" opens the full panel. It adds a live-speed notification, a Quick Settings tile,
+The Android app (`gsb-gateway/mobile/android`) runs the same Go bridge as a child
+process and the Rust core (`gsb-gateway/core-mobile`) on the TUN that `VpnService`
+provides, so WARP-Shield, TLS masking, the proxy list and the UDP relay work as on
+the desktop. Its screens are native too: Rune draws them with Vulkan, from the same
+code as the desktop panel (`gsb-gateway/panel/src/phone.rs`). The home screen has the
+connect button; "Ayrıntılı ayarlar" opens the proxy, network and relay settings. It
+adds settings import by QR code, a live-speed notification, a Quick Settings tile,
 Always-on VPN support and per-app exclusion. Passwords are encrypted with a key
 wrapped by the Android Keystore. Turn Android's Private DNS to "Automatic" or "Off":
 the proxy only allows port 443, so strict DNS-over-TLS cannot work.
@@ -286,9 +288,10 @@ tar xzf GSB_Gateway-linux-amd64.tar.gz && cd GSB_Gateway && ./install.sh
 
 ### Android (beta)
 
-Android uygulaması (`gsb-gateway/mobile/android`) masaüstündeki Go köprüsünü ve
-paneli aynen çalıştırır; trafik Android'in VPN arayüzünden Rust çekirdeğe gider.
-Ana ekran tepsi önizlemesi, "Detaylı Paneli Aç" tam paneldir. Bildirimde canlı hız,
+Android uygulaması (`gsb-gateway/mobile/android`) masaüstündeki Go köprüsünü
+çalıştırır, ekranlarını da masaüstü paneli gibi Rune çizer (Vulkan gerekir);
+trafik Android'in VPN arayüzünden Rust çekirdeğe gider. Ana ekranda bağlan düğmesi,
+"Ayrıntılı ayarlar"da proxy, ağ ve röle ayarları vardır. QR ile ayar aktarımı, bildirimde canlı hız,
 Hızlı Ayarlar kutucuğu, her zaman açık VPN ve uygulama hariç tutma vardır. Android'in
 "Özel DNS" ayarını "Otomatik" ya da "Kapalı" yapın. Derleme: `bash gsb-gateway/build-android.sh`.
 

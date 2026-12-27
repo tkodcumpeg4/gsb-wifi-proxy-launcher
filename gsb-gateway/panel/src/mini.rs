@@ -121,7 +121,7 @@ fn card() -> El {
     col().w_full().px(12.0).py(9.0).radius(12.0).fill(theme::hull()).border(1.0, theme::line())
 }
 
-fn proxy_card(s: &S) -> El {
+pub fn proxy_card(s: &S) -> El {
     let c = &s.status.config;
     let name = if c.active_proxy_uni.is_empty() { "Proxy seçilmedi" } else { &c.active_proxy_uni };
     let addr = if c.active_proxy_host.is_empty() { "—".into() } else { format!("{}:{}", c.active_proxy_host, c.active_proxy_port) };
@@ -130,7 +130,7 @@ fn proxy_card(s: &S) -> El {
         .child(text(addr).key("mini-addr").font(DIM.mono()).color(theme::ion()).truncate())
 }
 
-fn rate_card(s: &S) -> El {
+pub fn rate_card(s: &S) -> El {
     let st = &s.status.stats;
     let rates: Vec<f32> = s.history.iter().rev().take(40).rev().map(|x| x.rate).collect();
     card().gap(5.0)

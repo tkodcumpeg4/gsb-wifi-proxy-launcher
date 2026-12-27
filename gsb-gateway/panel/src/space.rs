@@ -4,7 +4,7 @@ use std::f32::consts::{PI, TAU};
 use rune::tok::{TextStyle, motion};
 use rune::{Align, Color, Cx, El, ShapeGradient as Gradient, LineCap, LoopSpec, Path, Shape, canvas, el, memo, text};
 
-use crate::state::S;
+use crate::state::{S, Window};
 use crate::theme;
 
 type P = [f32; 2];
@@ -98,7 +98,10 @@ pub fn planet(s: &S, _cx: &mut Cx<S>, d: f32) -> El {
     let tun = &s.status.tun;
     let waiting = tun.starting || s.busy == Some("/api/tun/toggle");
     let mode = if !s.online { Mode::Off } else if waiting { Mode::Busy } else if tun.running { Mode::On } else { Mode::Off };
+    let phone = s.window == Window::Phone;
     let label = match mode {
+        Mode::On if phone => "Bağlı — Kes",
+        Mode::Off if phone => "Bağlan",
         Mode::On => "Açık — Kapat",
         Mode::Busy => "...",
         Mode::Off if s.online && !s.status.is_admin => "Adaptör (Yönetici)",
@@ -121,7 +124,7 @@ pub fn planet(s: &S, _cx: &mut Cx<S>, d: f32) -> El {
     let caption = text(label).font(TextStyle::new((d * 0.06).clamp(10.5, 14.0), 600.0)).color(ink)
         .wrap().align(Align::Center).w(d * 0.52);
 
-    el().key("tun").role("switch").label("Sanal adaptör").checked(mode == Mode::On).focusable(true)
+    el().key("tun").role("switch").label(if phone { "VPN bağlantısı" } else { "Sanal adaptör" }).checked(mode == Mode::On).focusable(true)
         .aria_disabled(!usable).size(d, d).radius(d / 2.0).focus_ring(2.0, 2.0, theme::ion())
         .motion(motion::SNAPPY).hover_brightness(if usable { 1.14 } else { 1.0 }).press_scale(if usable { 0.97 } else { 1.0 })
         .on_press(move |s: &mut S| if usable && s.busy.is_none() { s.toggle_tun() })

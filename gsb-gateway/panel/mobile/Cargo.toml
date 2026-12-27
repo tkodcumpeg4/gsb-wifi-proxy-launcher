@@ -1,0 +1,16 @@
+[package]
+name = "gsb-panel-mobile"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+description = "Loads GSB Gateway's Rune screens in the Android app (libgsbpanel.so)"
+publish = false
+
+[lib]
+name = "gsbpanel"
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "android")'.dependencies]
+gsb-panel = { path = ".." }
+rune = { git = "https://github.com/anomalyco/rune", rev = "285d8f17119505255758223823419e1d17cfd238", default-features = false }
+jni = { version = "0.22.4", default-features = false }

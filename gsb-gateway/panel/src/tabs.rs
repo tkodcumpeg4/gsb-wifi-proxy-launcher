@@ -7,7 +7,7 @@ use rune::tok::{TextStyle, motion};
 use rune::{Cx, El, Icon, ScrollSpec, Span, col, el, icon, rich, row, secret_input, text, text_input};
 
 use crate::api::Proxy;
-use crate::state::{S, Tab};
+use crate::state::{S, Tab, Window};
 use crate::theme::*;
 
 macro_rules! line_icon {
@@ -37,6 +37,7 @@ const FIELD: TextStyle = TextStyle::new(13.0, 400.0).lh(18.0);
 const NOTE: TextStyle = TextStyle::new(12.0, 400.0).lh(18.0);
 const FINE: TextStyle = TextStyle::new(11.5, 400.0).lh(17.0);
 const ROW_H: f32 = 52.0;
+const PHONE_ROW_H: f32 = 66.0;
 
 /// What the window leaves for this column: the sidebar takes 300 plus the gaps.
 fn column_width(cx: &Cx<S>) -> f32 { cx.window_size().0 - 362.0 }
@@ -58,8 +59,26 @@ pub fn view(s: &S, cx: &mut Cx<S>) -> El {
         .child(disclaimer())
 }
 
+/// The same panes for the phone's settings page. The list takes the whole
+/// height and scrolls its own rows; every other tab scrolls as one page.
+pub fn phone(s: &S, extra: El) -> El {
+    let page = col().key("main").w_full().grow(1.0).min_h(0.0).gap(12.0).child(tab_bar(s));
+    if s.tab == Tab::List { return page.child(list(s, false).role("tabpanel")) }
+    let pane = match s.tab { Tab::Net => net(s), Tab::Relay => relay(s), _ => login(s) };
+    page.child(col().key("pane-scroll").w_full().grow(1.0).min_h(0.0).gap(12.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(16.0)
+        .child(pane.role("tabpanel")).child(extra).child(cards(s, false)).child(disclaimer()))
+}
+
+fn is_phone(s: &S) -> bool { s.window == Window::Phone }
+
+/// Fields side by side; one under the other on a phone.
+fn pair(s: &S) -> El { if is_phone(s) { col().w_full().gap(14.0) } else { row().w_full().gap(14.0) } }
+
+/// A thumb needs more height than a mouse.
+fn tall(s: &S, b: El) -> El { if is_phone(s) { b.h(44.0).grow(1.0) } else { b } }
+
 /// Actions reach the control plane, one at a time.
-fn ready(s: &S) -> bool { s.online && s.busy.is_none() }
+pub fn ready(s: &S) -> bool { s.online && s.busy.is_none() }
 
 fn or_dash(v: &str) -> String { if v.is_empty() { "—".into() } else { v.into() } }
 
@@ -106,7 +125,11 @@ fn card_data(s: &S) -> [Card; 4] {
 
 fn cards(s: &S, wide: bool) -> El {
     let heads = [("wifi", "Wi-Fi", &WIFI), ("proxy", "Proxy Sunucusu", &SERVER), ("tunnel", "Güvenli Tünel", &SHIELD), ("reach", "8.8.8.8 Erişimi", &GLOBE)];
-    let mut els = heads.into_iter().zip(card_data(s)).map(|((key, label, ic), c)| status_card(key, label, ic, c, s.online, wide));
+    let mut els = heads.into_iter().zip(card_data(s)).map(|((key, label, ic), c)| {
+        let card = status_card(key, label, ic, c, s.online, wide);
+        if is_phone(s) { card.w_full() } else { card }
+    });
+    if is_phone(s) { return col().key("cards").w_full().gap(10.0).children(els) }
     if wide { return row().key("cards").w_full().gap(12.0).children(els) }
     let mut pair = || row().w_full().gap(12.0).children(els.by_ref().take(2).collect::<Vec<_>>());
     let (a, b) = (pair(), pair());
@@ -141,10 +164,12 @@ fn status_card(key: &str, label: &str, ic: &'static Icon, c: Card, online: bool,
 // ---- tab bar ----
 
 fn tab_bar(s: &S) -> El {
-    let tab = |key: &'static str, label: &'static str, t: Tab| {
+    let phone = is_phone(s);
+    let tab = |key: &'static str, long: &'static str, short: &'static str, t: Tab| {
+        let label = if phone { short } else { long };
         let on = s.tab == t;
-        el().key(key).role("tab").label(label).checked(on).focusable(true).focus_selected(on)
-            .grow(1.0).min_w(0.0).h(34.0).center().radius(9.0).motion(motion::SNAPPY)
+        el().key(key).role("tab").label(long).checked(on).focusable(true).focus_selected(on)
+            .grow(1.0).min_w(0.0).h(if phone { 42.0 } else { 34.0 }).center().radius(9.0).motion(motion::SNAPPY)
             .fill(if on { ion_deep().alpha(0.55) } else { hull_hi().alpha(0.0) })
             .border(1.0, ion().alpha(if on { 0.6 } else { 0.0 }))
             .hover_brightness(1.15).focus_ring(2.0, 1.0, ion())
@@ -153,10 +178,10 @@ fn tab_bar(s: &S) -> El {
     };
     row().key("tabbar").role("tablist").label("Bölümler").focus_group().w_full().padding(4.0).gap(4.0)
         .radius(13.0).fill(hull()).border(1.0, line())
-        .child(tab("tab-login", "Proxy Girişi", Tab::Login))
-        .child(tab("tab-net", "Ağ Ayarları", Tab::Net))
-        .child(tab("tab-list", "Proxy Listesi", Tab::List))
-        .child(tab("tab-relay", "UDP Rölesi", Tab::Relay))
+        .child(tab("tab-login", "Proxy Girişi", "Giriş", Tab::Login))
+        .child(tab("tab-net", "Ağ Ayarları", "Ağ", Tab::Net))
+        .child(tab("tab-list", "Proxy Listesi", "Liste", Tab::List))
+        .child(tab("tab-relay", "UDP Rölesi", "Röle", Tab::Relay))
 }
 
 // ---- shared pane parts ----
@@ -177,7 +202,7 @@ fn input(e: El, key: &str, label: &str, hint: &str) -> El {
 }
 
 fn field(label: &str, saved: bool, input: El) -> El {
-    col().grow(1.0).min_w(0.0).gap(6.0)
+    col().w_full().grow(1.0).min_w(0.0).gap(6.0)
         .child(row().w_full().justify_between().gap(8.0)
             .child(text(label).font(LABEL).color(fg2()).truncate())
             .children(saved.then(|| text("(Kayıtlı)").font(SMALL).color(aurora()))))
@@ -191,12 +216,12 @@ fn login(s: &S) -> El {
     let tone = if s.online && !s.status.config.active_proxy_host.is_empty() { Tone::Ok } else { Tone::Info };
     pane("pane-login")
         .child(heading("Proxy Giriş Bilgileri", badge(tone, endpoint(s))))
-        .child(row().w_full().gap(14.0)
+        .child(pair(s)
             .child(field("Kullanıcı Adı", false, input(text_input(&s.user, FIELD.mono()), "user", "Kullanıcı Adı", "Kullanıcı adınız")
                 .on_edit(|s: &mut S| &mut s.user).on_submit(submit)))
             .child(field("Parola", s.online && s.status.config.has_password, input(secret_input(&s.pass, FIELD), "pass", "Parola", "Parola")
                 .on_secret_edit(|s: &mut S| &mut s.pass).on_submit(submit))))
-        .child(row().child(button("save-login", "Kaydet ve Bağlan", Kind::Primary, ready(s), |s| s.select_proxy(None))))
+        .child(row().w_full().child(tall(s, button("save-login", "Kaydet ve Bağlan", Kind::Primary, ready(s), |s| s.select_proxy(None)))))
 }
 
 // ---- network settings ----
@@ -208,10 +233,13 @@ fn net(s: &S) -> El {
     let lock = format!("Trafiği doğrudan GSB Wi-Fi ({wifi_ip}) üzerinden çıkarır.");
     let wiresock = s.status.stats.wiresock_running;
     let ws = if s.online && wiresock { ("WireSock: Durdur", Kind::Danger) } else { ("WireSock: Başlat", Kind::Plain) };
-    pane("pane-net").gap(0.0).py(8.0)
+    let pane = pane("pane-net").gap(0.0).py(8.0)
         .child(option(s, &SHIELD, "sw-shield", "WARP-Shield Soket Havuzu", "Ön-ısıtmalı TCP tünelleri ve Cloudflare 1.1.1.1 DoH katmanı.", shield, move |s| s.set_shield(!shield, tls, ip)))
         .child(option(s, &LOCK, "sw-tls", "TLS Maskeleme (Spoofing)", "ClientHello kaydını değiştirip DPI'ı atlatır, başlık sızıntılarını gizler.", tls, move |s| s.set_shield(shield, !tls, ip)))
-        .child(option(s, &GLOBE, "sw-ip", "IP Bağlantı Modu", "CONNECT'te alan adı yerine IP gönderir; proxy loglarında site adını gizler.", ip, move |s| s.set_shield(shield, tls, !ip)))
+        .child(option(s, &GLOBE, "sw-ip", "IP Bağlantı Modu", "CONNECT'te alan adı yerine IP gönderir; proxy loglarında site adını gizler.", ip, move |s| s.set_shield(shield, tls, !ip)));
+    // The rest belongs to a computer: the app owns the phone's network.
+    if is_phone(s) { return pane }
+    pane
         .child(option(s, &NODES, "sw-bind", "Wi-Fi Adaptör Kilidi", &lock, c.bind_to_wifi, { let on = c.bind_to_wifi; move |s| s.set_bind_wifi(!on) }))
         .child(option(s, &ALERT, "sw-force", "Trafiği TUN'a Zorla", "Sanal adaptör açıkken Windows'un Wi-Fi'ye düşmesini engeller (Linux'ta gerekmez).", s.status.force_tun, { let on = s.status.force_tun; move |s| s.set_force_tun(!on) }))
         .child(row().w_full().flex_wrap().gap(10.0).pt(14.0).pb(8.0)
@@ -238,7 +266,7 @@ fn option(s: &S, ic: &'static Icon, key: &str, title: &str, about: &str, on: boo
 
 /// Lower case for searching. The four Turkish i's count as one letter, so
 /// "istanbul", "ISTANBUL" and "İstanbul" all find each other.
-fn fold(v: &str) -> String {
+pub fn fold(v: &str) -> String {
     v.chars().flat_map(|c| {
         let c = if matches!(c, 'İ' | 'I' | 'ı') { 'i' } else { c };
         c.to_lowercase()
@@ -286,19 +314,30 @@ fn list(s: &S, wide: bool) -> El {
         else if rows.len() == all.len() { format!("{} kayıt", all.len()) }
         else { format!("{} / {} kayıt", rows.len(), all.len()) };
     let add = |s: &mut S, _: &mut rune::Tx| if ready(s) { s.add_proxy() };
+    let phone = is_phone(s);
     let new_w = if wide { 160.0 } else { 118.0 };
-    let tools = row().w_full().items_center().gap(8.0)
-        .child(input(text_input(&s.filter, FIELD), "filter", "Kurum veya IP ara", "Kurum veya IP ara…").grow(1.0).min_w(0.0)
-            .on_edit(|s: &mut S| &mut s.filter))
-        .child(input(text_input(&s.new_uni, FIELD), "new-uni", "Yeni kayıt: Kurum Adı", "Kurum Adı").w(new_w)
-            .on_edit(|s: &mut S| &mut s.new_uni).on_submit(add))
-        .child(input(text_input(&s.new_addr, FIELD.mono()), "new-addr", "Yeni kayıt: IP:Port", "IP:Port").w(new_w)
-            .on_edit(|s: &mut S| &mut s.new_addr).on_submit(add))
-        .child(button("add-proxy", "+ Ekle", Kind::Primary, ready(s), S::add_proxy));
+    let filter = input(text_input(&s.filter, FIELD), "filter", "Kurum veya IP ara", "Kurum veya IP ara…").grow(1.0).min_w(0.0)
+        .on_edit(|s: &mut S| &mut s.filter);
+    let sized = |e: El, w: f32| if phone { e.grow(1.0).min_w(0.0) } else { e.w(w) };
+    let new_uni = sized(input(text_input(&s.new_uni, FIELD), "new-uni", "Yeni kayıt: Kurum Adı", "Kurum Adı"), new_w)
+        .on_edit(|s: &mut S| &mut s.new_uni).on_submit(add);
+    let new_addr = sized(input(text_input(&s.new_addr, FIELD.mono()), "new-addr", "Yeni kayıt: IP:Port", "IP:Port"), new_w)
+        .on_edit(|s: &mut S| &mut s.new_addr).on_submit(add);
+    let add_button = button("add-proxy", "+ Ekle", Kind::Primary, ready(s), S::add_proxy);
+    let line = || row().w_full().items_center().gap(8.0);
+    let tools = if phone {
+        let free = ready(s) && !s.status.stats.scan_in_progress;
+        col().w_full().gap(8.0)
+            .child(line().child(filter).child(button("act-scan", "Tara", Kind::Plain, free, S::scan).label("Listeyi Tara").h(40.0)))
+            .child(line().child(new_uni).child(new_addr).child(add_button.h(40.0)))
+    } else {
+        line().child(filter).child(new_uni).child(new_addr).child(add_button)
+    };
 
     let head = |t: &'static str| text(t).font(LABEL).color(muted()).truncate();
     let header = cells(wide, [head("Durum"), head(if wide { "Kurum" } else { "Kurum · Adres / IP" }), head("Adres / IP"), head("Yanıt"), head("Gecikme"), el()])
         .h(30.0).fill(hull_hi()).radius(8.0);
+    let header = (!phone).then_some(header);
 
     let body = if rows.is_empty() {
         let why = if !s.online { "Kontrol servisine ulaşılamıyor; liste bağlantı gelince yüklenecek." }
@@ -311,13 +350,13 @@ fn list(s: &S, wide: bool) -> El {
         let rows = Rc::new((rows, keys));
         let by_key = rows.clone();
         col().key("rows").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).scroll_edge_fade(18.0).child(
-            col().key("list").w_full().virtual_rows(n, ROW_H,
+            col().key("list").w_full().virtual_rows(n, if phone { PHONE_ROW_H } else { ROW_H },
                 move |_: &S, i| by_key.1[i].clone().into(),
-                move |_: &S, i| proxy_row(&rows.0[i], &rows.1[i], wide, enabled)))
+                move |_: &S, i| if phone { phone_row(&rows.0[i], &rows.1[i], enabled) } else { proxy_row(&rows.0[i], &rows.1[i], wide, enabled) }))
     };
     pane("pane-list").grow(1.0).min_h(330.0).gap(10.0)
         .child(heading("Proxy Listesi", badge(Tone::Info, count)))
-        .child(tools).child(header).child(body)
+        .child(tools).children(header).child(body)
 }
 
 /// The table's columns. Narrow, the address moves under the name.
@@ -365,6 +404,23 @@ fn proxy_row(p: &Proxy, key: &str, wide: bool, enabled: bool) -> El {
     .radius(if p.is_active { 8.0 } else { 0.0 }).fill(ion_deep().alpha(if p.is_active { 0.16 } else { 0.0 }))
 }
 
+/// Name over address over state, with a button a thumb can hit.
+fn phone_row(p: &Proxy, key: &str, enabled: bool) -> El {
+    let (tone, state) = scan_badge(p);
+    let ms = p.scan.as_ref().and_then(|c| c.latency_ms).map_or(String::new(), |v| format!(" · {v} ms"));
+    let saved = if p.has_saved_creds { " · Kayıtlı" } else { "" };
+    let target = (p.host.clone(), p.port, p.uni.clone());
+    let (label, kind) = if p.is_active { ("Seçili", Kind::Primary) } else { ("Seç", Kind::Plain) };
+    row().w_full().h(PHONE_ROW_H).items_center().gap(10.0).px(8.0).border_sides([0.0, 0.0, 1.0, 0.0], line().alpha(0.08))
+        .radius(if p.is_active { 8.0 } else { 0.0 }).fill(ion_deep().alpha(if p.is_active { 0.16 } else { 0.0 }))
+        .child(col().grow(1.0).min_w(0.0).gap(1.0)
+            .child(text(p.uni.clone()).font(TextStyle::new(13.0, 600.0)).color(fg()).truncate())
+            .child(text(format!("{}:{}", p.host, p.port)).font(SMALL.mono()).color(ion()).truncate_middle())
+            .child(text(format!("{state}{ms}{saved}")).font(TextStyle::new(11.0, 500.0)).color(tone.color()).truncate()))
+        .child(button(&format!("pick-{key}"), label, kind, enabled, move |s| s.select_proxy(Some(target.clone())))
+            .label(format!("{label}: {}", p.uni)).h(40.0).px(0.0).w(66.0))
+}
+
 // ---- relay ----
 
 fn relay(s: &S) -> El {
@@ -378,16 +434,16 @@ fn relay(s: &S) -> El {
     pane("pane-relay")
         .child(heading("UDP Rölesi", state))
         .child(rich(ABOUT, vec![Span { mono: true, ..Span::new(at, at + 9) }.color(fg2())]).font(NOTE).color(muted()).w_full())
-        .child(row().w_full().gap(14.0)
+        .child(pair(s)
             .child(field("Röle adresi (IP:443)", false, input(text_input(&s.relay_server, FIELD.mono()), "relay-server", "Röle adresi (IP:443)", "203.0.113.10:443")
                 .on_edit(|s: &mut S| &mut s.relay_server).on_submit(save)))
             .child(field("Token", s.online && r.has_token, input(secret_input(&s.relay_token, FIELD.mono()), "relay-token", "Token", "64 hex karakter")
                 .on_secret_edit(|s: &mut S| &mut s.relay_token).on_submit(save))))
         .child(row().w_full().child(field("Sertifika SHA-256 parmak izi", false, input(text_input(&s.relay_fp, FIELD.mono()), "relay-fp", "Sertifika SHA-256 parmak izi", "gsb-relay açılışta yazdırır")
             .on_edit(|s: &mut S| &mut s.relay_fp).on_submit(save))))
-        .child(row().gap(10.0)
-            .child(button("save-relay", "Kaydet", Kind::Primary, ready(s), S::save_relay))
-            .child(button("test-relay", "Röleyi Test Et", Kind::Plain, ready(s), S::test_relay)))
+        .child(row().w_full().gap(10.0)
+            .child(tall(s, button("save-relay", "Kaydet", Kind::Primary, ready(s), S::save_relay)))
+            .child(tall(s, button("test-relay", "Röleyi Test Et", Kind::Plain, ready(s), S::test_relay))))
 }
 
 // ---- footer ----

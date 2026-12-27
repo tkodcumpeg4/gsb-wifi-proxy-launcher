@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Builds the Android APK for arm64 and x86_64: the Rust core (core-mobile,
-# a JNI library) and the Go bridge/panel (control, run by the app as a child
-# process and shipped as libgsbgateway.so so Android extracts it executable),
-# both with the NDK's clang, then the app with Gradle. Output:
+# Builds the Android APK for arm64 and x86_64: the Rust core (core-mobile, a
+# JNI library), the Rune screens (panel/mobile, a JNI library) and the Go bridge
+# (control, run by the app as a child process and shipped as libgsbgateway.so so
+# Android extracts it executable), all with the NDK's clang, then the app with Gradle. Output:
 # ../GSB_Gateway-android.apk. Needs ANDROID_HOME (SDK with ndk;28.2.13676358),
-# JAVA_HOME (JDK 17–21) and `rustup target add aarch64-linux-android x86_64-linux-android`.
+# JAVA_HOME (JDK 17–21) and `rustup target add aarch64-linux-android x86_64-linux-android`
+# (run it in panel/ too: that pins its own toolchain).
 #   bash gsb-gateway/build-android.sh
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -32,9 +33,21 @@ build() { # <rust target> <android abi> <clang prefix> <goarch>
   (cd "$here/core-mobile" && cargo build --release --target "$1")
   mkdir -p "$jni/$2"
   cp "$here/core-mobile/target/$1/release/libgsbcore.so" "$jni/$2/"
+  # 16 KB pages: Android 15+ devices may refuse anything smaller.
+  (cd "$here/panel" && CARGO_PROFILE_RELEASE_OPT_LEVEL=s CARGO_PROFILE_RELEASE_LTO=fat cargo rustc --release -p gsb-panel-mobile --target "$1" -- -C link-arg=-Wl,-z,max-page-size=16384)
+  cp "$here/panel/target/$1/release/libgsbpanel.so" "$jni/$2/"
   # cgo so Go resolves names through bionic (Android has no /etc/resolv.conf).
   (cd "$here/control" && GOOS=android GOARCH="$4" CGO_ENABLED=1 CC="$bin/$3$api-clang$ext"     go build -trimpath -ldflags '-s -w' -o "$jni/$2/libgsbgateway.so" .)
 }
+
+# Rune's Kotlin host has to match the Rust side: take it from the same revision.
+rune="$(cd "$here/panel" && cargo metadata --format-version 1 --locked \
+  | grep -oE '"manifest_path":"[^"]*crates[/\\]+rune[/\\]+Cargo.toml"' | head -1 | sed -E 's/^"manifest_path":"//; s/"$//; s/\\\\/\//g')"
+[ -n "$rune" ] || { echo "Rune kaynagi bulunamadi" >&2; exit 1; }
+rm -rf "$here/mobile/android/app/src/rune"
+mkdir -p "$here/mobile/android/app/src/rune"
+cp -r "$(dirname "$rune")/android/src/main/java" "$here/mobile/android/app/src/rune/java"
+
 build aarch64-linux-android arm64-v8a aarch64-linux-android arm64
 build x86_64-linux-android x86_64 x86_64-linux-android amd64
 

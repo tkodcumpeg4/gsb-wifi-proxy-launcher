@@ -6,3 +6,4 @@ local.properties
 *.iml
 # built by ../../build-android.sh
 app/src/main/jniLibs/
+app/src/rune/

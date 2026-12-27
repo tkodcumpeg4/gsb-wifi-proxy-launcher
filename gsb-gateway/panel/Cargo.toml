@@ -1,3 +1,6 @@
+[workspace]
+members = ["mobile"]
+
 [package]
 name = "gsb-panel"
 version = "0.1.0"
@@ -7,10 +10,20 @@ description = "GSB Gateway's native control panel and tray flyout, drawn with Ru
 publish = false
 
 [dependencies]
-# Rune is pre-release: pin a `dev` revision (dev is never rewritten).
-rune = { git = "https://github.com/anomalyco/rune", rev = "285d8f17119505255758223823419e1d17cfd238" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# Rune is pre-release: pin a `dev` revision (dev is never rewritten).
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "285d8f17119505255758223823419e1d17cfd238" }
+
+# The same revision, without what only desktops, browsers and tests need: that
+# and the size settings in build-android.sh take about 10 MB off the APK.
+[target.'cfg(target_os = "android")'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "285d8f17119505255758223823419e1d17cfd238", default-features = false, features = [
+  "a11y-tree", "accessibility", "animated-icons", "css-grid", "direct-vulkan", "embedded-fonts", "full-runtime", "icons", "json",
+  "layer-effects", "partial-damage", "retained-paint", "svg", "text-edit", "text-full", "text-selection", "uber-shaders", "virtual-list",
+] }
 
 [profile.release]
 opt-level = 3

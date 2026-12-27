@@ -170,12 +170,14 @@ impl Api {
             c.set_read_timeout(Some(timeout))?;
             c.set_write_timeout(Some(Duration::from_secs(10)))?;
             let body = body.unwrap_or_default();
-            write!(
-                c,
+            // One write: the server may answer and close before a body that comes
+            // in a segment of its own, and the reset would lose the answer.
+            let head = format!(
                 "{method} {path} HTTP/1.0\r\nHost: {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
                 self.0,
                 body.len()
-            )?;
+            );
+            c.write_all(head.as_bytes())?;
             let mut out = Vec::new();
             c.read_to_end(&mut out)?;
             Ok(out)

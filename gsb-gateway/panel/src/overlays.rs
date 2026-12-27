@@ -6,7 +6,7 @@ use rune::image::ImageFilter;
 use rune::tok::{TextStyle, motion};
 use rune::{Color, Cx, El, Icon, Pixels, Span, Tx, col, el, icon, rich, row, text};
 
-use crate::state::{Dialog, S};
+use crate::state::{Dialog, S, Window};
 use crate::theme::{self, Kind};
 
 macro_rules! line_icon {
@@ -86,7 +86,7 @@ pub fn header(s: &S, cx: &mut Cx<S>) -> El {
         .child(caption)
 }
 
-fn logo(d: f32) -> El {
+pub fn logo(d: f32) -> El {
     el().size(d, d).radius(d * 0.28).center().a11y_hidden()
         .linear_gradient(2.45, [(0.0, theme::ion()), (1.0, theme::ion_deep())])
         .child(icon(&LOGO, d * 0.66).color(theme::fg()))
@@ -126,10 +126,13 @@ pub fn dialog(s: &S, cx: &mut Cx<S>) -> Option<El> {
         Dialog::Transfer => (700.0, transfer(s, cx)),
     };
     let (w, h) = cx.window_size();
-    let sheet = content.key("dialog").role("dialog").w(width.min(w - 32.0)).max_h(h - 32.0)
+    let [top, _, bottom, _] = cx.safe_area();
+    let sheet = content.key("dialog").role("dialog").w(width.min(w - 32.0)).max_h(h - 32.0 - 2.0 * top.max(bottom))
         .padding(if w < 500.0 { 18.0 } else { 26.0 }).radius(18.0)
         .fill(Color::srgb(0x0d1124)).border(1.0, theme::line())
         .shadow(24.0, 70.0, Color::srgba(0x00000099));
+    // On a phone the notice can be taller than the screen.
+    let sheet = if s.window == Window::Phone { sheet.scroll(rune::ScrollSpec { stick_bottom: false }) } else { sheet };
     let sheet = match s.dialog {
         Dialog::Intro => sheet.label("GSB Proxy").modal_trap(),
         Dialog::Transfer => sheet.label("Ayarları telefona aktar").modal(false, S::close_dialog),
@@ -143,7 +146,7 @@ const PROSE: TextStyle = TextStyle::new(13.5, 400.0).lh(21.5);
 const NOTE: TextStyle = TextStyle::new(12.0, 400.0).lh(18.0);
 
 /// Wrapped text; the parts between asterisks are strong.
-fn prose(marked: &str, font: TextStyle, ink: Color) -> El {
+pub fn prose(marked: &str, font: TextStyle, ink: Color) -> El {
     let (mut out, mut spans) = (String::new(), Vec::new());
     for (i, part) in marked.split('*').enumerate() {
         let from = out.len();
@@ -154,17 +157,22 @@ fn prose(marked: &str, font: TextStyle, ink: Color) -> El {
 }
 
 const PURPOSE: &str = "Bu araç; GSB/KYK Wi-Fi ağında, kullanıcının *kendi* üniversite proxy hesabı ve *kendi* sunucusuyla tüm sistem trafiğini (TCP, DNS ve röle üzerinden UDP) bir tünelden geçirmek için kişisel bir araçtır. Sanal bir ağ bağdaştırıcısı (GSB-TUN) oluşturur.";
+const PHONE_PURPOSE: &str = "Bu uygulama; GSB/KYK Wi-Fi ağında telefonun bütün trafiğini (TCP, DNS ve röle üzerinden UDP) *kendi* üniversite proxy hesabınla bir VPN tüneli üzerinden geçirir.";
 const DISCLAIMER: &str = "*Sorumluluk Reddi.* Ağ filtrelerini/kısıtlamalarını atlatmak, DPI'ı aşmak, proxy'nin izin vermediği *UDP trafiğini harici bir röle üzerinden tünellemek* veya trafiği gizlemek ilgili kurumun ağ kullanım politikasına (AUP) aykırı olabilir ve hesabın askıya alınması dâhil disiplin sonuçları doğurabilir. Spoofing, UDP rölesi ve tünelleme özelliklerini kullanmak tamamen kullanıcının inisiyatifindedir; her türlü sorumluluk kullanıcıya aittir. Başkasına ait hesapları veya izinsiz erişimi kapsamaz.";
 /// What the usage count sends (control/usage_count.go); keep the two in step.
 const COUNT: &str = "*Anonim kullanım sayımı.* Devam ettiğinizde uygulama, kaç kurulumun kullanıldığını saymak için günde bir kez sürümünü, işletim sistemini ve bunun ilk ya da bu ayki ilk sinyal olup olmadığını gönderir. Kimlik, hesap, proxy ya da gezinme bilgisi içermez.";
 
 fn intro(s: &S) -> El {
+    let phone = s.window == Window::Phone;
+    // The phone shows this before the control plane runs, so it cannot ask yet
+    // whether this build counts; `accept_phone_notice` waits for the answer.
+    let counts = if s.online { s.status.usage_count.available } else { phone };
     col().gap(16.0)
-        .child(row().items_center().gap(12.0).child(logo(36.0)).child(text("GSB Proxy").font(theme::H1).color(theme::fg())))
-        .child(prose(PURPOSE, PROSE, theme::fg2()))
+        .child(row().items_center().gap(12.0).child(logo(36.0)).child(text(if phone { "GSB Gateway" } else { "GSB Proxy" }).font(theme::H1).color(theme::fg())))
+        .child(prose(if phone { PHONE_PURPOSE } else { PURPOSE }, PROSE, theme::fg2()))
         .child(el().w_full().px(15.0).py(13.0).radius(12.0).fill(theme::solar().alpha(0.08)).border(1.0, theme::solar().alpha(0.28))
             .child(prose(DISCLAIMER, NOTE, theme::fg2()).shrink()))
-        .children((s.online && s.status.usage_count.available).then(|| prose(COUNT, NOTE, theme::muted())))
+        .children(counts.then(|| prose(COUNT, NOTE, theme::muted())))
         .child(theme::button("intro-ok", "Anladım, devam et", Kind::Primary, true, S::accept_intro)
             .w_full().h(42.0).autofocus().default_button())
 }

@@ -8,9 +8,10 @@ use rune::{AppHandle, SecretInput, TextEdit};
 use serde_json::{Value, json};
 
 use crate::api::{Api, Status};
+use crate::phone::Phone;
 
 #[derive(Clone, Copy, PartialEq)]
-pub enum Window { Panel, Mini }
+pub enum Window { Panel, Mini, Phone }
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tab { Login, Net, List, Relay }
@@ -28,6 +29,8 @@ pub struct S {
     pub window: Window,
     pub api: Option<Api>,
     pub handle: Option<AppHandle<S>>,
+    /// What only the Android app has: its host and the state of its pages.
+    pub phone: Phone,
     pub status: Status,
     /// The control plane answered the last poll.
     pub online: bool,
@@ -57,7 +60,7 @@ impl S {
     pub fn new(window: Window, api: Option<Api>) -> Self {
         let line = |s: &str| TextEdit::new(s);
         S {
-            window, api, handle: None, status: Status::default(), online: false, log: "Hazır.".into(),
+            window, api, handle: None, phone: Phone::default(), status: Status::default(), online: false, log: "Hazır.".into(),
             tab: Tab::Login, dialog: if window == Window::Panel { Dialog::Intro } else { Dialog::None },
             transfer: Transfer::default(), busy: None, history: VecDeque::new(), show_metrics: false,
             user: line(""), pass: SecretInput::empty(), filter: line(""), new_uni: line(""), new_addr: line(""),
@@ -95,15 +98,17 @@ impl S {
             if field.text == *seen && *seen != *new { *field = TextEdit::new(new.as_str()); *seen = new.clone(); }
         }
         self.status = st;
+        self.phone_landed();
     }
 
     pub fn rate(&self) -> f64 { self.history.back().map_or(0.0, |s| s.rate as f64) }
 
     pub fn refresh(&self) {
         let (Some(api), Some(h)) = (self.api, self.handle.clone()) else { return };
+        let host = self.phone.host.clone();
         std::thread::spawn(move || {
-            let r = api.status();
-            h.update(move |s, _| match r { Ok(st) => s.land(st), Err(_) => s.online = false });
+            let r = crate::phone::status(api, host.as_ref());
+            h.update(move |s, _| s.land_phone(r));
         });
     }
 
@@ -130,6 +135,7 @@ impl S {
     }
 
     pub fn toggle_tun(&mut self) {
+        if self.window == Window::Phone { return self.toggle_vpn() }
         let on = self.status.tun.running;
         if !on && !self.status.is_admin { self.dialog = Dialog::Elevate; return }
         self.log = if on { "> Sanal adaptör kapatılıyor, rotalar geri alınıyor..." } else { "> GSB-TUN sanal adaptörü oluşturuluyor..." }.into();
@@ -203,6 +209,7 @@ impl S {
     /// describes. If the notice could not mention it yet, the next start does.
     pub fn accept_intro(&mut self) {
         self.close_dialog();
+        if self.window == Window::Phone { return self.accept_phone_notice() }
         let count = &self.status.usage_count;
         if self.online && count.available && !count.accepted { self.send("/api/usage/accept", json!({}), |_, _| {}); }
     }
@@ -245,7 +252,10 @@ impl S {
 
     pub fn close_dialog(&mut self) { self.dialog = Dialog::None; self.transfer = Transfer::default(); }
 
-    pub fn open_github(&mut self) { self.send("/api/open", json!({"url": "https://github.com/tkodcumpeg4"}), |_, _| {}); }
+    pub fn open_github(&mut self) {
+        if self.window == Window::Phone { return self.ask_host("url", "https://github.com/tkodcumpeg4", |_, _| {}) }
+        self.send("/api/open", json!({"url": "https://github.com/tkodcumpeg4"}), |_, _| {});
+    }
 
     /// The flyout's "open the full panel": the Go side owns the windows.
     pub fn open_panel(&mut self) { self.send("/api/window/panel", json!({}), |_, _| {}); }

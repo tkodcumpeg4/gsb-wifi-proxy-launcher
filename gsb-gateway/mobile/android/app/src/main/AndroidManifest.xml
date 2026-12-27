@@ -32,13 +32,23 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:configChanges="orientation|screenSize|keyboardHidden"
-            android:windowSoftInputMode="adjustResize">
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|keyboard|keyboardHidden|navigation|density|fontScale|locale|layoutDirection"
+            android:hardwareAccelerated="false"
+            android:windowSoftInputMode="adjustNothing">
+            <!-- The Rune screens: gsb-gateway/panel/mobile, built by build-android.sh. -->
+            <meta-data
+                android:name="dev.rune.lib_name"
+                android:value="gsbpanel" />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".ScanActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false" />
 
         <service
             android:name=".GsbVpnService"
